@@ -1,0 +1,6 @@
+{
+  "name": "Dashboard Sales per Departemen",
+  "description": "Dashboard analytics penjualan per departemen, produktifiti SQM, komposisi CMH, deadstock, dan input data tersinkronisasi real-time dengan Google Sheets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

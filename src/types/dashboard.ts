@@ -1,0 +1,900 @@
+export interface MonthlyTargetSales {
+  netSales: number;
+  target: number;
+  achievementStr?: string;
+}
+
+export interface DepartmentTarget {
+  rowIndex: number;
+  deptCode: string;
+  deptName: string;
+  category: string;
+  areaSqm: number;
+  productivitySqm: number;
+  monthly: Record<number, MonthlyTargetSales>; // 1..12
+  ytdNetSales: number;
+  ytdTarget: number;
+}
+
+export interface SaleTransaction {
+  id: string;
+  rowIndex?: number;
+  company: string;
+  companyCode: string;
+  karyawan: string;
+  article: string;
+  articleCode: string;
+  articleName: string;
+  quantity: number;
+  amount: number;
+  transdate: string; // D/M/YYYY
+  month: number; // 1..12
+  year: number;
+  receiveNo: string;
+  dept: string;
+  cardId: string;
+  isLocal?: boolean;
+  syncedToSheet?: boolean;
+}
+
+export interface CategoryItem {
+  rowIndex?: number;
+  article: string;
+  description: string;
+  brandCategory: string;
+  cmh: string; // 'Core' | 'Medium' | 'High' | 'Sample' | 'Sparepart' | string
+  isLocal?: boolean;
+  syncedToSheet?: boolean;
+}
+
+export interface DeadstockItem {
+  rowIndex?: number;
+  periodLabel: string;
+  am: string;
+  store: string;
+  department: string;
+  deptCode: string;
+  article: string;
+  description: string;
+  unit?: string;
+  unitDescription?: string;
+  series: string;
+  stockQty: number;
+  ds3: 'Y' | 'N';
+  ds6: 'Y' | 'N';
+  ds12: 'Y' | 'N';
+  imageUrl: string;
+  isLocal?: boolean;
+  syncedToSheet?: boolean;
+}
+
+export interface DeadstockDeptSummary {
+  department: string;
+  deptCode: string;
+  allSku: number;
+  skuDs: number;
+  pctSkuDs: number;
+}
+
+export interface DepartmentOption {
+  code: string;
+  name: string;
+  label: string; // e.g., "BA · Sofa & Chair"
+  category: string;
+  areaSqm: number;
+}
+
+export interface PeriodOption {
+  value: string; // "1".."12" or "YTD"
+  label: string; // "Jan 26".."Des 26" or "YTD 2026"
+}
+
+export interface DashboardPayload {
+  filters: {
+    dept: string;
+    cmh: string;
+    periode: string;
+    dsType: 'DS3' | 'DS6' | 'DS12';
+    topProdRange: 'ytd' | 'month';
+  };
+  storeAchievement: {
+    totalSalesGross: number;
+    totalTarget: number;
+    achievementPct: number;
+    periodLabel: string;
+  };
+  deptSales: {
+    deptCode: string;
+    deptName: string;
+    salesGross: number;
+    target: number;
+    achievementPct: number;
+  };
+  productivity: {
+    currentSqmValue: number;
+    rankedDepts: Array<{
+      rank: number;
+      deptCode: string;
+      deptName: string;
+      productivitySqm: number;
+      areaSqm: number;
+    }>;
+  };
+  deadstock: {
+    bannerText: string;
+    deptCode: string;
+    deptName: string;
+    dsType: 'DS3' | 'DS6' | 'DS12';
+    dsLabel: string;
+    skuCount: number;
+    allSku: number;
+    pctSkuDs: number;
+    totalStockQty: number;
+    items: DeadstockItem[];
+    sold?: {
+      monthLabel: string;
+      monthFullLabel: string;
+      totalPrevDsQty: number;
+      totalSoldQty: number;
+      totalSoldSkus: number;
+      totalSoldAmount: number;
+      byDepartment: Array<{
+        deptCode: string;
+        deptName: string;
+        prevDsQty: number;
+        soldQty: number;
+        soldSkus: number;
+        soldAmount: number;
+        items: Array<{
+          article: string;
+          description: string;
+          prevDsQty: number;
+          soldQty: number;
+          soldAmount: number;
+        }>;
+      }>;
+    };
+  };
+  cmhComposition: {
+    deptCode: string;
+    title: string;
+    periodLabel?: string;
+    isSofaChair: boolean;
+    hasCmhData?: boolean;
+    totalAmount: number;
+    items: Array<{
+      label: string;
+      amount: number;
+      pct: number;
+      color: string;
+    }>;
+    inventory?: {
+      totalCount: number;
+      hasData: boolean;
+      items: Array<{
+        label: string;
+        amount: number;
+        pct: number;
+        color: string;
+      }>;
+    };
+  };
+  topSalesPeople: {
+    deptCode: string;
+    periodLabel: string;
+    totalDeptSales: number;
+    items: Array<{
+      rank: number;
+      name: string;
+      fullName: string;
+      amount: number;
+      pct: number;
+    }>;
+  };
+  monthlyTable: {
+    deptCode: string;
+    deptName: string;
+    rows: Array<{
+      month: number;
+      label: string;
+      salesGross: number;
+      target: number;
+      achievementPct: number;
+    }>;
+    ytd: {
+      label: string;
+      salesGross: number;
+      target: number;
+      achievementPct: number;
+    };
+  };
+  topProducts: {
+    deptCode: string;
+    deptName: string;
+    subtitle: string;
+    monthLabel: string;
+    latestFullMonth: number;
+    rows: Array<{
+      rank: number;
+      articleCode: string;
+      articleName: string;
+      qty?: number;
+      value: number;
+      contributionPct: number;
+    }>;
+  };
+  financing?: {
+    ytdLabel: string;
+    prevMonthLabel: string;
+    totalYtdAmount: number;
+    totalYtdTransactions: number;
+    totalPrevMonthAmount: number;
+    totalPrevMonthTransactions: number;
+    items: Array<{
+      rank: number;
+      code: string;
+      name: string;
+      ytdAmount: number;
+      ytdTransactions: number;
+      prevMonthAmount: number;
+      prevMonthTransactions: number;
+    }>;
+  };
+  ruparupa?: {
+    ytdLabel: string;
+    prevMonthLabel: string;
+    totalYtdAmount: number;
+    totalYtdTransactions: number;
+    totalPrevMonthAmount: number;
+    totalPrevMonthTransactions: number;
+    monthlyRows: Array<{
+      month: number;
+      label: string;
+      amount: number;
+      transactions: number;
+    }>;
+  };
+  people?: {
+    activeYear: number;
+    latestFullMonth: number;
+    ytdLabel: string;
+    prevMonthLabel: string;
+    prevMonthFullLabel: string;
+    ytdSmt: {
+      periodLabel: string;
+      totalSales: number;
+      totalTarget: number;
+      totalQty: number;
+      totalReceipts: number;
+      smtCount: number;
+      items: Array<{
+        rank: number;
+        nik: string;
+        name: string;
+        fullName: string;
+        achvmnt: number;
+        target: number;
+        achievementPct: number;
+        sales: number;
+        qty: number;
+        receipts: number;
+        sharePct: number;
+      }>;
+    };
+    furnipro: {
+      periodLabel: string;
+      totalSales: number;
+      totalQty: number;
+      totalReceipts: number;
+      smtCount: number;
+      items: Array<{
+        rank: number;
+        nik: string;
+        name: string;
+        fullName: string;
+        sales: number;
+        qty: number;
+        receipts: number;
+        sharePct: number;
+      }>;
+    };
+    comser: {
+      periodLabel: string;
+      totalSales: number;
+      totalQty: number;
+      totalReceipts: number;
+      smtCount: number;
+      items: Array<{
+        rank: number;
+        nik: string;
+        name: string;
+        fullName: string;
+        sales: number;
+        qty: number;
+        receipts: number;
+        sharePct: number;
+      }>;
+    };
+    uptApt: {
+      monthLabel: string;
+      storeUpt: number;
+      storeApt: number;
+      totalQty: number;
+      totalArticles: number;
+      totalReceipts: number;
+      bySmt: Array<{
+        rank: number;
+        nik: string;
+        name: string;
+        fullName: string;
+        receipts: number;
+        qty: number;
+        articles: number;
+        upt: number;
+        apt: number;
+      }>;
+    };
+    basketSize: {
+      monthLabel: string;
+      storeBasketSize: number;
+      totalSales: number;
+      totalReceipts: number;
+      multiSmtReceiptCount: number;
+      items: Array<{
+        rank: number;
+        nik: string;
+        name: string;
+        fullName: string;
+        sales: number;
+        receipts: number;
+        basketSize: number;
+      }>;
+    };
+    kamusKategori: {
+      monthLabel: string;
+      selectedMonth: number;
+      months: Array<{ month: number; label: string }>;
+      zones: Array<{
+        id: 'living' | 'sleeping' | 'dining';
+        name: string;
+        selectedPeriodTotal: number;
+        totalCount: number;
+        monthlyTotals: Record<number, number>;
+        pairs: Array<{
+          id: string;
+          label: string;
+          sublabel: string;
+          monthly: Record<number, number>;
+          selectedPeriodCount: number;
+          totalCount: number;
+        }>;
+      }>;
+    };
+  };
+  downloadReport?: DownloadReportPayload;
+  smtDeptBreakdown?: SmtDeptBreakdownPayload;
+  trenDesember?: TrenDesemberPayload;
+  meta: {
+    departments: DepartmentOption[];
+    periods: PeriodOption[];
+    employees: string[];
+    articles: Array<{ code: string; name: string; dept: string; cmh?: string }>;
+    lastSyncedAt: string;
+    isSyncing: boolean;
+    syncError: string | null;
+    totalTransactions: number;
+    pendingLocalCount: number;
+  };
+}
+
+export interface DownloadReportDeptSqmItem {
+  rank: number;
+  deptCode: string;
+  deptName: string;
+  salesGross: number;
+  salesNet: number;
+  target: number;
+  achievementPct: number;
+  areaSqm: number;
+  productivitySqm: number;
+  quadrant: 'star' | 'high_ach_low_sqm' | 'low_ach_high_sqm' | 'focus';
+}
+
+export interface DownloadReportClusterSmt {
+  nik: string;
+  name: string;
+  achvmnt: number;
+  target: number;
+  achievementPct: number;
+  basketSize: number;
+  receipts: number;
+  kamusTrx: number;
+  kamusSessions: number;
+  kamusRatePct: number;
+}
+
+export interface DownloadReportBasketCluster {
+  id: 'hijau' | 'biru' | 'kuning' | 'merah';
+  label: string;
+  rangeLabel: string;
+  smtCount: number;
+  avgBasketSize: number;
+  avgAchievementPct: number;
+  totalSalesNet: number;
+  totalKamusTrx: number;
+  avgKamusTrxPerSmt: number;
+  avgKamusRatePct: number;
+  smts: DownloadReportClusterSmt[];
+}
+
+export interface DownloadReportServiceSeries {
+  prevMonthSalesNet: number;
+  prevMonthQty: number;
+  prevMonthReceipts: number;
+  prevMonthActiveSmt: number;
+  priorMonthSalesNet: number;
+  momGrowthPct: number;
+  ytdSalesNet: number;
+  ytdQty: number;
+  ytdReceipts: number;
+  monthlyRows: Array<{
+    month: number;
+    label: string;
+    salesNet: number;
+    qty: number;
+    receipts: number;
+  }>;
+  topSmtsPrevMonth: Array<{
+    rank: number;
+    nik: string;
+    name: string;
+    sales: number;
+    qty: number;
+    receipts: number;
+    sharePct: number;
+  }>;
+  topSmtsYtd: Array<{
+    rank: number;
+    nik: string;
+    name: string;
+    sales: number;
+    qty: number;
+    receipts: number;
+    sharePct: number;
+  }>;
+}
+
+export interface DownloadReportPayload {
+  activeYear: number;
+  latestFullMonth: number;
+  prevMonthLabel: string;
+  prevMonthFullLabel: string;
+  ytdLabel: string;
+  pencapaianVsSqm: {
+    prevMonthLabel: string;
+    prevMonthFullLabel: string;
+    priorMonthLabel: string;
+    ytdLabel: string;
+    storeSalesGross: number;
+    storeSalesNet: number;
+    storeTarget: number;
+    storeAchievementPct: number;
+    priorMonthSalesGross: number;
+    momGrowthPct: number;
+    ytdSalesGross: number;
+    ytdTarget: number;
+    ytdAchievementPct: number;
+    storeAreaSqm: number;
+    storeProductivitySqm: number;
+    over2JtCount: number;
+    achieved100Count: number;
+    departments: DownloadReportDeptSqmItem[];
+    insights: string[];
+    reviews: string[];
+  };
+  peopleClusterKamus: {
+    prevMonthLabel: string;
+    prevMonthFullLabel: string;
+    ytdLabel: string;
+    totalSmt: number;
+    activeSmtCount: number;
+    achievedSmtCount: number;
+    totalSalesNet: number;
+    totalTarget: number;
+    overallAchievementPct: number;
+    storeBasketSize: number;
+    totalKamusTrx: number;
+    totalKamusSessions: number;
+    correlationR: number;
+    correlationLabel: string;
+    clusters: DownloadReportBasketCluster[];
+    zones: Array<{
+      id: 'living' | 'sleeping' | 'dining';
+      name: string;
+      count: number;
+      sharePct: number;
+      topPairLabel: string;
+      topPairCount: number;
+    }>;
+    topKamusSmts: DownloadReportClusterSmt[];
+    insights: string[];
+    reviews: string[];
+  };
+  furniproComser: {
+    prevMonthLabel: string;
+    prevMonthFullLabel: string;
+    priorMonthLabel: string;
+    ytdLabel: string;
+    totalSmtRoster: number;
+    combinedPrevMonthNet: number;
+    combinedYtdNet: number;
+    furniproSharePrevPct: number;
+    comserSharePrevPct: number;
+    serviceShareOfStorePrevPct: number;
+    furnipro: DownloadReportServiceSeries;
+    comser: DownloadReportServiceSeries;
+    insights: string[];
+    reviews: string[];
+  };
+  ruparupa: {
+    prevMonthLabel: string;
+    prevMonthFullLabel: string;
+    priorMonthLabel: string;
+    ytdLabel: string;
+    prevMonthAmount: number;
+    prevMonthTransactions: number;
+    prevMonthAvgTicket: number;
+    prevMonthShareOfStorePct: number;
+    priorMonthAmount: number;
+    momGrowthPct: number;
+    ytdAmount: number;
+    ytdTransactions: number;
+    ytdAvgTicket: number;
+    ytdShareOfStorePct: number;
+    avgMonthlyAmount: number;
+    peakMonthLabel: string;
+    peakMonthAmount: number;
+    lowestMonthLabel: string;
+    lowestMonthAmount: number;
+    monthlyRows: Array<{
+      month: number;
+      label: string;
+      amount: number;
+      transactions: number;
+      avgTicket: number;
+      storeSharePct: number;
+    }>;
+    insights: string[];
+    reviews: string[];
+  };
+  smtByDept: {
+    prevMonthLabel: string;
+    prevMonthFullLabel: string;
+    ytdLabel: string;
+    totalDepts: number;
+    activeSmtCount: number;
+    departments: DownloadReportSmtByDeptRow[];
+    frequentBottom: DownloadReportFrequentSmt[];
+    frequentTop: DownloadReportFrequentSmt[];
+    bottomInsights: string[];
+    bottomReviews: string[];
+    topInsights: string[];
+    topReviews: string[];
+  };
+  trenDesember?: TrenDesemberPayload;
+}
+
+export interface DownloadReportSmtDeptMiniItem {
+  rank: number;
+  nik: string;
+  name: string;
+  salesNet: number;
+  target: number;
+  achievementPct: number;
+}
+
+export interface DownloadReportSmtByDeptRow {
+  deptCode: string;
+  deptName: string;
+  deptTarget: number;
+  deptNetSales: number;
+  deptAchievementPct: number;
+  bottom5: DownloadReportSmtDeptMiniItem[];
+  top5: DownloadReportSmtDeptMiniItem[];
+}
+
+export interface DownloadReportFrequentSmt {
+  rank: number;
+  nik: string;
+  name: string;
+  fullName: string;
+  count: number;
+  totalDepts: number;
+  sharePct: number;
+  avgAchievementPct: number;
+  totalSalesNet: number;
+  deptCodes: string[];
+}
+
+export interface SmtDeptBreakdownSmtRow {
+  rank: number;
+  nik: string;
+  name: string;
+  fullName: string;
+  smtTarget: number;
+  weightPct: number;
+  deptBreakdownTarget: number;
+  salesNet: number;
+  achievementPct: number;
+  gap: number;
+  qty: number;
+  receipts: number;
+}
+
+export interface SmtDeptBreakdownDepartment {
+  deptCode: string;
+  deptName: string;
+  category: string;
+  deptTarget: number;
+  deptShareOfStorePct: number;
+  deptNetSales: number;
+  deptAchievementPct: number;
+  smtTotalNetSales: number;
+  smtTotalAchievementPct: number;
+  achievedSmtCount: number;
+  smts: SmtDeptBreakdownSmtRow[];
+}
+
+export interface SmtDeptBreakdownSmtSummary {
+  rank: number;
+  nik: string;
+  name: string;
+  fullName: string;
+  target: number;
+  weightPct: number;
+  totalNetSales: number;
+  achievementPct: number;
+  gap: number;
+  achievedDeptCount: number;
+  deptCountWithTarget: number;
+}
+
+export interface SmtDeptBreakdownPayload {
+  periodLabel: string;
+  isYtd: boolean;
+  hasDetailData: boolean;
+  storeTarget: number;
+  storeNetSales: number;
+  storeAchievementPct: number;
+  totalSmtTarget: number;
+  totalSmtNetSales: number;
+  overallSmtAchievementPct: number;
+  smtCount: number;
+  deptCountWithTarget: number;
+  achievedDeptBySmtCount: number;
+  smts: SmtDeptBreakdownSmtSummary[];
+  departments: SmtDeptBreakdownDepartment[];
+}
+
+export interface TrenDesemberWeekSales {
+  week: number;
+  label: string;
+  rangeLabel: string;
+  daysCount: number;
+  salesAmount: number;
+  dailyAvgSales: number;
+  sharePct: number;
+  transactions: number;
+  wowGrowthPct: number | null;
+  trafficAmount: number;
+  trafficTransactions: number;
+  weekdaysTransactions: number;
+  weekendTransactions: number;
+  weekdaysSales?: number;
+  weekendSales?: number;
+  weekdaysDays?: number;
+  weekendDays?: number;
+}
+
+export interface TrenDesemberDailySales {
+  day: number;
+  dateLabel: string;
+  dayName: string;
+  week: number;
+  isWeekend: boolean;
+  salesAmount: number;
+  transactions: number;
+}
+
+export interface TrenDesemberHourlyRow {
+  hour: number;
+  label: string;
+  totalTransactions: number;
+  totalAmount: number;
+  weekdaysTransactions: number;
+  weekendTransactions: number;
+  weekdaysAvgPerDay: number;
+  weekendAvgPerDay: number;
+  byWeek: Record<number, { transactions: number; amount: number }>;
+}
+
+export interface TrenDesemberWeekContribution {
+  week: number;
+  label: string;
+  rangeLabel: string;
+  daysCount: number;
+  totalSales: number;
+  furnitureSales: number;
+  aksesorisSales: number;
+  otherSales: number;
+  furniturePct: number;
+  aksesorisPct: number;
+  otherPct: number;
+  furnitureShareFaPct: number;
+  aksesorisShareFaPct: number;
+  furnitureWowPct: number | null;
+  aksesorisWowPct: number | null;
+  furnitureDailyAvg: number;
+  aksesorisDailyAvg: number;
+}
+
+export interface TrenDesemberWeekFinancing {
+  week: number;
+  label: string;
+  rangeLabel: string;
+  daysCount: number;
+  danaKiniTransactions: number;
+  danaKiniAmount: number;
+  danaKiniWowTrxPct: number | null;
+  ruparupaTransactions: number;
+  ruparupaAmount: number;
+  ruparupaWowTrxPct: number | null;
+  totalTransactions: number;
+  totalAmount: number;
+}
+
+export interface TrenDesemberCardSummary {
+  id: 'pergerakan_sales' | 'per_hour' | 'kontribusi' | 'departemen' | 'financing';
+  title: string;
+  headline: string;
+  summary: string;
+}
+
+export interface TrenDesemberYoyWeekRow {
+  week: number;
+  label: string;
+  rangeLabel: string;
+  sales2024: number;
+  sales2025: number;
+  diffAmount: number;
+  yoyPct: number;
+  transactions2024: number;
+  transactions2025: number;
+  furniture2024: number;
+  furniture2025: number;
+  furnitureYoyPct: number;
+  aksesoris2024: number;
+  aksesoris2025: number;
+  aksesorisYoyPct: number;
+}
+
+export interface TrenDesemberYoyCategoryStat {
+  sales2024: number;
+  sales2025: number;
+  diffAmount: number;
+  yoyPct: number;
+  share2024Pct: number;
+  share2025Pct: number;
+  growthContributionPct: number;
+}
+
+export interface TrenDesemberYoyDeptRow {
+  deptCode: string;
+  deptName: string;
+  category: 'FURNITURE' | 'AKSESORIS' | 'OTHER';
+  sales2024: number;
+  sales2025: number;
+  diffAmount: number;
+  yoyPct: number | null;
+}
+
+export interface TrenDesemberYoyComparison {
+  hasData: boolean;
+  total2024: number;
+  total2025: number;
+  diffAmount: number;
+  yoyPct: number;
+  transactions2024: number;
+  transactions2025: number;
+  transactionsYoyPct: number;
+  avgBasket2024: number;
+  avgBasket2025: number;
+  avgBasketYoyPct: number;
+  weekdaysSales2024: number;
+  weekendSales2024: number;
+  weekdaysDays2024: number;
+  weekendDays2024: number;
+  furniture: TrenDesemberYoyCategoryStat;
+  aksesoris: TrenDesemberYoyCategoryStat;
+  other: TrenDesemberYoyCategoryStat;
+  weekly: TrenDesemberYoyWeekRow[];
+  topGrowingDepts: TrenDesemberYoyDeptRow[];
+  decliningDepts: TrenDesemberYoyDeptRow[];
+  conclusions: string[];
+  insights: string[];
+}
+
+export interface TrenDesemberPayload {
+  periodLabel: string;
+  hasData: boolean;
+  totalSales: number;
+  totalTransactions: number;
+  totalTrafficTransactions: number;
+  totalTrafficAmount: number;
+  weekdaysDays: number;
+  weekendDays: number;
+  weekdaysSales: number;
+  weekendSales: number;
+  weekdaysTransactions: number;
+  weekendTransactions: number;
+  weekdaysAvgDailySales: number;
+  weekendAvgDailySales: number;
+  weekdaysAvgDailyTrx: number;
+  weekendAvgDailyTrx: number;
+  peakWeek: {
+    week: number;
+    label: string;
+    rangeLabel: string;
+    salesAmount: number;
+    sharePct: number;
+  };
+  peakHourOverall: {
+    hour: number;
+    label: string;
+    transactions: number;
+    amount: number;
+  };
+  peakHourWeekdays: {
+    hour: number;
+    label: string;
+    transactions: number;
+    avgPerDay: number;
+  };
+  peakHourWeekend: {
+    hour: number;
+    label: string;
+    transactions: number;
+    avgPerDay: number;
+  };
+  goldenWindowSharePct: number;
+  weeklySales: TrenDesemberWeekSales[];
+  dailySales?: TrenDesemberDailySales[];
+  hourly: TrenDesemberHourlyRow[];
+  weeklyContribution: TrenDesemberWeekContribution[];
+  decemberContribution: {
+    totalSales: number;
+    furnitureSales: number;
+    aksesorisSales: number;
+    otherSales: number;
+    furniturePct: number;
+    aksesorisPct: number;
+    otherPct: number;
+    furnitureShareFaPct: number;
+    aksesorisShareFaPct: number;
+  };
+  weeklyFinancing: TrenDesemberWeekFinancing[];
+  financingTotals: {
+    danaKiniTransactions: number;
+    danaKiniAmount: number;
+    ruparupaTransactions: number;
+    ruparupaAmount: number;
+    peakDanaKiniWeek: string;
+    peakRuparupaWeek: string;
+  };
+  yoyComparison?: TrenDesemberYoyComparison;
+  cardSummaries: TrenDesemberCardSummary[];
+  december2026Insights: string[];
+  december2026Actions: string[];
+}
+
+

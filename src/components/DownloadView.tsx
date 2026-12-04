@@ -1,0 +1,1224 @@
+import { useEffect, useState } from 'react';
+import {
+  ArrowLeftRight,
+  BarChart3,
+  CalendarDays,
+  Download,
+  Loader2,
+  ShieldCheck,
+  ShoppingBag,
+  Target,
+  TrendingDown,
+  TrendingUp,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+import type { DownloadReportPayload } from '../types/dashboard';
+import {
+  renderFurniproComserSlideJpg,
+  renderPencapaianSqmSlideJpg,
+  renderPeopleClusterKamusSlideJpg,
+  renderRupaRupaSlideJpg,
+  renderSmtByDeptBottomSlideJpg,
+  renderSmtByDeptTopSlideJpg,
+  renderTrenDesemberSalesMovementSlideJpg,
+  renderTrenDesemberSlideJpg,
+  renderTrenDesemberYoySlideJpg,
+  type DownloadSlideKey,
+} from '../utils/downloadReportSlides';
+import {
+  formatNumberId,
+  formatPercentId,
+  formatRupiahCompact,
+  formatSqmCompact,
+} from '../lib/sheetsApi';
+
+interface DownloadViewProps {
+  report: DownloadReportPayload;
+}
+
+type DownloadTabKey =
+  | 'pencapaian'
+  | 'people'
+  | 'furnipro_comser'
+  | 'ruparupa'
+  | 'smt_by_dept'
+  | 'tren_desember';
+
+interface TabMeta {
+  key: DownloadTabKey;
+  indexLabel: string;
+  title: string;
+  subtitle: string;
+  icon: LucideIcon;
+}
+
+interface ExportSlideMeta {
+  key: DownloadSlideKey;
+  indexLabel: string;
+  title: string;
+  subtitle: string;
+  filePrefix: string;
+}
+
+const TAB_ITEMS: TabMeta[] = [
+  {
+    key: 'pencapaian',
+    indexLabel: '01',
+    title: 'Pencapaian',
+    subtitle: 'Bulan Sebelumnya vs Produktivitas SQM, Insight & Review',
+    icon: BarChart3,
+  },
+  {
+    key: 'people',
+    indexLabel: '02',
+    title: 'People',
+    subtitle: 'Cluster Basket Size & Korelasi Penjualan Kamus Kategori',
+    icon: Users,
+  },
+  {
+    key: 'furnipro_comser',
+    indexLabel: '03',
+    title: 'Furnipro & Comser',
+    subtitle: 'Tren Bulanan, Top SMT & Proporsi Nett',
+    icon: ShieldCheck,
+  },
+  {
+    key: 'ruparupa',
+    indexLabel: '04',
+    title: 'Rupa-Rupa',
+    subtitle: 'Performa Omnichannel, Tren Bulanan & Kontribusi Store',
+    icon: ShoppingBag,
+  },
+  {
+    key: 'smt_by_dept',
+    indexLabel: '05',
+    title: 'Pencapaian SMT by Dept',
+    subtitle: '5 SMT Terbawah & 5 SMT Teratas per Dept + Nama Sering Muncul',
+    icon: Target,
+  },
+  {
+    key: 'tren_desember',
+    indexLabel: '06',
+    title: 'Tren Desember',
+    subtitle: '06A Summary & Strategi · 06B WD/WE & Bulanan · 06C 2025 vs 2024',
+    icon: TrendingUp,
+  },
+];
+
+const EXPORT_SLIDES: ExportSlideMeta[] = [
+  {
+    key: 'pencapaian',
+    indexLabel: '01',
+    title: 'Pencapaian',
+    subtitle: 'Bulan Sebelumnya vs Produktivitas SQM, Insight & Review',
+    filePrefix: '01-Pencapaian-vs-Produktivitas-SQM',
+  },
+  {
+    key: 'people',
+    indexLabel: '02',
+    title: 'People',
+    subtitle: 'Cluster Basket Size & Korelasi Penjualan Kamus Kategori',
+    filePrefix: '02-People-Cluster-BasketSize-KamusKategori',
+  },
+  {
+    key: 'furnipro_comser',
+    indexLabel: '03',
+    title: 'Furnipro & Comser',
+    subtitle: 'Tren Bulanan, Top SMT & Proporsi Nett',
+    filePrefix: '03-Furnipro-dan-Comser',
+  },
+  {
+    key: 'ruparupa',
+    indexLabel: '04',
+    title: 'Rupa-Rupa',
+    subtitle: 'Performa Omnichannel, Tren Bulanan & Kontribusi Store',
+    filePrefix: '04-Rupa-Rupa',
+  },
+  {
+    key: 'smt_dept_bottom',
+    indexLabel: '05A',
+    title: 'Pencapaian SMT by Dept · 5 SMT Terbawah',
+    subtitle: '5 SMT Terbawah di Tiap Departemen & Rekap Nama Paling Sering Muncul',
+    filePrefix: '05A-Pencapaian-SMT-by-Dept-5-Terbawah',
+  },
+  {
+    key: 'smt_dept_top',
+    indexLabel: '05B',
+    title: 'Pencapaian SMT by Dept · 5 SMT Teratas',
+    subtitle: '5 SMT Teratas di Tiap Departemen & Rekap Nama Paling Sering Muncul',
+    filePrefix: '05B-Pencapaian-SMT-by-Dept-5-Teratas',
+  },
+  {
+    key: 'tren_desember',
+    indexLabel: '06A',
+    title: 'Tren Desember 2025 · Summary & Strategi 2026',
+    subtitle: 'Summary 5 Card Tren Desember 2025 & Insight Action Plan Desember 2026',
+    filePrefix: '06A-Tren-Desember-2025-Insight-2026',
+  },
+  {
+    key: 'tren_desember_sales',
+    indexLabel: '06B',
+    title: 'Tren Desember 2025 · Sales Weekend, Weekdays & Bulanan',
+    subtitle: 'Pergerakan Sales Harian (1–31 Des), Weekdays vs Weekend per Minggu & Total Bulanan',
+    filePrefix: '06B-Tren-Desember-Sales-Weekend-Weekdays-Bulanan',
+  },
+  {
+    key: 'tren_desember_yoy',
+    indexLabel: '06C',
+    title: 'Tren Desember 2025 vs 2024 · Pergerakan & Departemen',
+    subtitle: 'Perbandingan Sales Mingguan (W1–W5) & Kategori Furniture vs Aksesoris',
+    filePrefix: '06C-Tren-Desember-2025-vs-2024',
+  },
+];
+
+function triggerJpgDownload(dataUrl: string, filename: string) {
+  const link = document.createElement('a');
+  link.href = dataUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+export function DownloadView({ report }: DownloadViewProps) {
+  const [activeTab, setActiveTab] = useState<DownloadTabKey>('pencapaian');
+  const [smtDeptMode, setSmtDeptMode] = useState<'bottom' | 'top'>('bottom');
+  const [trenDesMode, setTrenDesMode] = useState<'summary' | 'sales_movement' | 'yoy_2025_2024'>('summary');
+  const [previews, setPreviews] = useState<Partial<Record<DownloadSlideKey, string>>>({});
+  const [renderingKey, setRenderingKey] = useState<DownloadSlideKey | null>(null);
+  const [downloadingAll, setDownloadingAll] = useState(false);
+
+  const activeSlideKey: DownloadSlideKey =
+    activeTab === 'smt_by_dept'
+      ? smtDeptMode === 'bottom'
+        ? 'smt_dept_bottom'
+        : 'smt_dept_top'
+      : activeTab === 'tren_desember'
+        ? trenDesMode === 'sales_movement'
+          ? 'tren_desember_sales'
+          : trenDesMode === 'yoy_2025_2024'
+            ? 'tren_desember_yoy'
+            : 'tren_desember'
+        : activeTab;
+
+  const monthSlug = (report.prevMonthLabel || 'Bulan-Sebelumnya')
+    .replace(/\s+/g, '-')
+    .replace(/[^a-zA-Z0-9-_]/g, '');
+
+  const renderByKey = async (key: DownloadSlideKey): Promise<string> => {
+    if (key === 'pencapaian') return renderPencapaianSqmSlideJpg(report);
+    if (key === 'people') return renderPeopleClusterKamusSlideJpg(report);
+    if (key === 'furnipro_comser') return renderFurniproComserSlideJpg(report);
+    if (key === 'ruparupa') return renderRupaRupaSlideJpg(report);
+    if (key === 'smt_dept_bottom') return renderSmtByDeptBottomSlideJpg(report);
+    if (key === 'smt_dept_top') return renderSmtByDeptTopSlideJpg(report);
+    if (key === 'tren_desember_sales') return renderTrenDesemberSalesMovementSlideJpg(report);
+    if (key === 'tren_desember_yoy') return renderTrenDesemberYoySlideJpg(report);
+    return renderTrenDesemberSlideJpg(report);
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    setPreviews({});
+    setRenderingKey(activeSlideKey);
+    renderByKey(activeSlideKey)
+      .then((url) => {
+        if (!cancelled) {
+          setPreviews({ [activeSlideKey]: url });
+          setRenderingKey(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRenderingKey(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // Re-render whenever underlying report data updates
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [report]);
+
+  useEffect(() => {
+    if (previews[activeSlideKey]) return;
+    let cancelled = false;
+    setRenderingKey(activeSlideKey);
+    renderByKey(activeSlideKey)
+      .then((url) => {
+        if (!cancelled) {
+          setPreviews((prev) => ({ ...prev, [activeSlideKey]: url }));
+          setRenderingKey(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRenderingKey(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSlideKey, previews]);
+
+  const activeSlideMeta =
+    EXPORT_SLIDES.find((s) => s.key === activeSlideKey) || EXPORT_SLIDES[0];
+  const activePreviewUrl = previews[activeSlideKey] || null;
+
+  const handleDownloadCurrent = async () => {
+    const url = activePreviewUrl || (await renderByKey(activeSlideKey));
+    if (!activePreviewUrl) {
+      setPreviews((prev) => ({ ...prev, [activeSlideKey]: url }));
+    }
+    triggerJpgDownload(url, `${activeSlideMeta.filePrefix}-${monthSlug}-16x9.jpg`);
+  };
+
+  const handleDownloadAll = async () => {
+    if (downloadingAll) return;
+    setDownloadingAll(true);
+    try {
+      for (const item of EXPORT_SLIDES) {
+        const url = previews[item.key] || (await renderByKey(item.key));
+        if (!previews[item.key]) {
+          setPreviews((prev) => ({ ...prev, [item.key]: url }));
+        }
+        triggerJpgDownload(url, `${item.filePrefix}-${monthSlug}-16x9.jpg`);
+        await new Promise((r) => window.setTimeout(r, 260));
+      }
+    } finally {
+      setDownloadingAll(false);
+    }
+  };
+
+  const smtByDept = report.smtByDept;
+  const trenDes = report.trenDesember;
+  const isSmtBottom = smtDeptMode === 'bottom';
+  const activeFrequentList = smtByDept
+    ? isSmtBottom
+      ? smtByDept.frequentBottom
+      : smtByDept.frequentTop
+    : [];
+
+  const currentInsights =
+    activeTab === 'pencapaian'
+      ? report.pencapaianVsSqm.insights
+      : activeTab === 'people'
+        ? report.peopleClusterKamus.insights
+        : activeTab === 'furnipro_comser'
+          ? report.furniproComser.insights
+          : activeTab === 'ruparupa'
+            ? report.ruparupa.insights
+            : activeTab === 'tren_desember'
+              ? trenDesMode === 'yoy_2025_2024'
+                ? trenDes?.yoyComparison?.conclusions || []
+                : trenDes?.december2026Insights || []
+              : isSmtBottom
+                ? smtByDept?.bottomInsights || []
+                : smtByDept?.topInsights || [];
+
+  const currentReviews =
+    activeTab === 'pencapaian'
+      ? report.pencapaianVsSqm.reviews
+      : activeTab === 'people'
+        ? report.peopleClusterKamus.reviews
+        : activeTab === 'furnipro_comser'
+          ? report.furniproComser.reviews
+          : activeTab === 'ruparupa'
+            ? report.ruparupa.reviews
+            : activeTab === 'tren_desember'
+              ? trenDesMode === 'yoy_2025_2024'
+                ? trenDes?.yoyComparison?.insights || []
+                : trenDes?.december2026Actions || []
+              : isSmtBottom
+                ? smtByDept?.bottomReviews || []
+                : smtByDept?.topReviews || [];
+
+  const summaryMetrics: Array<{ label: string; value: string; note: string }> =
+    activeTab === 'pencapaian'
+      ? [
+          {
+            label: `Pencapaian Nett ${report.pencapaianVsSqm.prevMonthLabel}`,
+            value: `${formatRupiahCompact(report.pencapaianVsSqm.storeSalesNet)} · ${formatPercentId(report.pencapaianVsSqm.storeAchievementPct)}`,
+            note: `Target ${formatRupiahCompact(report.pencapaianVsSqm.storeTarget)}`,
+          },
+          {
+            label: 'Produktivitas SQM Store',
+            value: formatSqmCompact(report.pencapaianVsSqm.storeProductivitySqm, 2),
+            note: `Area ${formatNumberId(report.pencapaianVsSqm.storeAreaSqm)} m²`,
+          },
+          {
+            label: 'Departemen ≥ 2 Jt/m²',
+            value: `${report.pencapaianVsSqm.over2JtCount} Departemen`,
+            note: `${report.pencapaianVsSqm.achieved100Count} dari ${report.pencapaianVsSqm.departments.length} Dept ≥100%`,
+          },
+          {
+            label: `Akumulasi Nett ${report.pencapaianVsSqm.ytdLabel}`,
+            value: `${formatRupiahCompact(report.pencapaianVsSqm.ytdSalesGross)} · ${formatPercentId(report.pencapaianVsSqm.ytdAchievementPct)}`,
+            note: `Target YTD ${formatRupiahCompact(report.pencapaianVsSqm.ytdTarget)}`,
+          },
+        ]
+      : activeTab === 'people'
+        ? [
+            {
+              label: `People Nett ${report.peopleClusterKamus.prevMonthLabel}`,
+              value: `${formatRupiahCompact(report.peopleClusterKamus.totalSalesNet)} · ${formatPercentId(report.peopleClusterKamus.overallAchievementPct)}`,
+              note: `${report.peopleClusterKamus.achievedSmtCount}/${report.peopleClusterKamus.totalSmt} SMT ≥100%`,
+            },
+            {
+              label: 'Basket Size Store',
+              value: formatRupiahCompact(report.peopleClusterKamus.storeBasketSize),
+              note: `${report.peopleClusterKamus.activeSmtCount} SMT aktif bertransaksi`,
+            },
+            {
+              label: 'Penjualan Kamus Kategori',
+              value: `${formatNumberId(report.peopleClusterKamus.totalKamusTrx)} Trx`,
+              note: `${formatNumberId(report.peopleClusterKamus.totalKamusSessions)} sesi cross-selling`,
+            },
+            {
+              label: 'Korelasi BS × Kamus',
+              value: `r = ${report.peopleClusterKamus.correlationR >= 0 ? '+' : ''}${report.peopleClusterKamus.correlationR.toFixed(2).replace('.', ',')}`,
+              note: report.peopleClusterKamus.correlationLabel,
+            },
+          ]
+        : activeTab === 'furnipro_comser'
+          ? [
+              {
+                label: `Total Gabungan ${report.furniproComser.prevMonthLabel}`,
+                value: formatRupiahCompact(report.furniproComser.combinedPrevMonthNet),
+                note: `YTD ${formatRupiahCompact(report.furniproComser.combinedYtdNet)}`,
+              },
+              {
+                label: `Furnipro ${report.furniproComser.prevMonthLabel}`,
+                value: formatRupiahCompact(report.furniproComser.furnipro.prevMonthSalesNet),
+                note: `${formatNumberId(report.furniproComser.furnipro.prevMonthReceipts)} trx · ${report.furniproComser.furnipro.prevMonthActiveSmt}/${report.furniproComser.totalSmtRoster} SMT`,
+              },
+              {
+                label: `Comser ${report.furniproComser.prevMonthLabel}`,
+                value: formatRupiahCompact(report.furniproComser.comser.prevMonthSalesNet),
+                note: `${formatNumberId(report.furniproComser.comser.prevMonthReceipts)} trx · ${report.furniproComser.comser.prevMonthActiveSmt}/${report.furniproComser.totalSmtRoster} SMT`,
+              },
+              {
+                label: 'Kontribusi Store Nett',
+                value: formatPercentId(report.furniproComser.serviceShareOfStorePrevPct),
+                note: `FP ${formatPercentId(report.furniproComser.furniproSharePrevPct)} · CS ${formatPercentId(report.furniproComser.comserSharePrevPct)}`,
+              },
+            ]
+          : activeTab === 'ruparupa'
+            ? [
+                {
+                  label: `Rupa-Rupa ${report.ruparupa.prevMonthLabel}`,
+                  value: formatRupiahCompact(report.ruparupa.prevMonthAmount),
+                  note: `${formatNumberId(report.ruparupa.prevMonthTransactions)} transaksi`,
+                },
+                {
+                  label: `Akumulasi ${report.ruparupa.ytdLabel}`,
+                  value: formatRupiahCompact(report.ruparupa.ytdAmount),
+                  note: `${formatNumberId(report.ruparupa.ytdTransactions)} trx · Avg ${formatRupiahCompact(report.ruparupa.avgMonthlyAmount)}/bln`,
+                },
+                {
+                  label: 'Rata-Rata / Transaksi',
+                  value: formatRupiahCompact(report.ruparupa.prevMonthAvgTicket),
+                  note: `YTD Avg ${formatRupiahCompact(report.ruparupa.ytdAvgTicket)}`,
+                },
+                {
+                  label: 'Kontribusi Store Nett',
+                  value: formatPercentId(report.ruparupa.prevMonthShareOfStorePct),
+                  note: `Puncak ${report.ruparupa.peakMonthLabel} (${formatRupiahCompact(report.ruparupa.peakMonthAmount)})`,
+                },
+              ]
+            : activeTab === 'tren_desember'
+              ? trenDesMode === 'yoy_2025_2024' && trenDes?.yoyComparison?.hasData
+                ? (() => {
+                    const y = trenDes.yoyComparison!;
+                    const fmtSign = (v: number) =>
+                      `${v > 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')}%`;
+                    return [
+                      {
+                        label: 'Total Sales Des 2025 vs 2024',
+                        value: `${formatRupiahCompact(y.total2025)} (${fmtSign(y.yoyPct)})`,
+                        note: `Des 24: ${formatRupiahCompact(y.total2024)} · Naik ${y.diffAmount >= 0 ? '+' : ''}${formatRupiahCompact(y.diffAmount)}`,
+                      },
+                      {
+                        label: 'Furniture (Kontribusi Utama)',
+                        value: `${formatRupiahCompact(y.furniture.sales2025)} (${fmtSign(y.furniture.yoyPct)})`,
+                        note: `Des 24: ${formatRupiahCompact(y.furniture.sales2024)} · ${formatPercentId(y.furniture.growthContributionPct)} dari kenaikan`,
+                      },
+                      {
+                        label: 'Aksesoris (Tumbuh Positif)',
+                        value: `${formatRupiahCompact(y.aksesoris.sales2025)} (${fmtSign(y.aksesoris.yoyPct)})`,
+                        note: `Des 24: ${formatRupiahCompact(y.aksesoris.sales2024)} · Naik ${y.aksesoris.diffAmount >= 0 ? '+' : ''}${formatRupiahCompact(y.aksesoris.diffAmount)}`,
+                      },
+                      {
+                        label: 'Receipt & Basket Size Des 25',
+                        value:
+                          y.transactions2024 > 0
+                            ? `${formatNumberId(y.transactions2025)} Receipt (${fmtSign(y.transactionsYoyPct)})`
+                            : `${formatNumberId(y.transactions2025)} Receipt`,
+                        note:
+                          y.transactions2024 > 0
+                            ? `Des 24: ${formatNumberId(y.transactions2024)} · Basket ${formatRupiahCompact(y.avgBasket2025)} (${fmtSign(y.avgBasketYoyPct)})`
+                            : `Basket Des 25: ${formatRupiahCompact(y.avgBasket2025)} · Avg ${formatRupiahCompact(y.total2025 / 31)}/hari`,
+                      },
+                    ];
+                  })()
+                : trenDesMode === 'sales_movement' && trenDes
+                  ? (() => {
+                      const totalDays = Math.max(1, trenDes.weekdaysDays + trenDes.weekendDays);
+                      const wdShare =
+                        trenDes.totalSales > 0 ? (trenDes.weekdaysSales / trenDes.totalSales) * 100 : 0;
+                      const weShare =
+                        trenDes.totalSales > 0 ? (trenDes.weekendSales / trenDes.totalSales) * 100 : 0;
+                      const weMult =
+                        trenDes.weekdaysAvgDailySales > 0
+                          ? trenDes.weekendAvgDailySales / trenDes.weekdaysAvgDailySales
+                          : 1;
+                      const dailyList = trenDes.dailySales || [];
+                      const peakDay =
+                        dailyList.length > 0
+                          ? dailyList.reduce(
+                              (b, c) => (c.salesAmount > b.salesAmount ? c : b),
+                              dailyList[0]
+                            )
+                          : null;
+                      return [
+                        {
+                          label: `Total Sales Bulanan (${trenDes.periodLabel})`,
+                          value: formatRupiahCompact(trenDes.totalSales),
+                          note: `${formatNumberId(trenDes.totalTransactions)} receipt · Avg ${formatRupiahCompact(trenDes.totalSales / totalDays)}/hr`,
+                        },
+                        {
+                          label: `Sales Weekdays (${trenDes.weekdaysDays} Hari)`,
+                          value: `${formatRupiahCompact(trenDes.weekdaysSales)} · ${formatPercentId(wdShare)}`,
+                          note: `Avg ${formatRupiahCompact(trenDes.weekdaysAvgDailySales)}/hr · ${formatNumberId(trenDes.weekdaysTransactions)} trx`,
+                        },
+                        {
+                          label: `Sales Weekend (${trenDes.weekendDays} Hari)`,
+                          value: `${formatRupiahCompact(trenDes.weekendSales)} · ${formatPercentId(weShare)}`,
+                          note: `Avg ${formatRupiahCompact(trenDes.weekendAvgDailySales)}/hr (${weMult.toFixed(2).replace('.', ',')}× WD)`,
+                        },
+                        {
+                          label: 'Puncak Harian & Mingguan',
+                          value: peakDay
+                            ? `${peakDay.dateLabel} · ${formatRupiahCompact(peakDay.salesAmount)}`
+                            : `${trenDes.peakWeek.label} · ${formatRupiahCompact(trenDes.peakWeek.salesAmount)}`,
+                          note: `Peak Minggu: ${trenDes.peakWeek.label} (${formatRupiahCompact(trenDes.peakWeek.salesAmount)})`,
+                        },
+                      ];
+                    })()
+                  : [
+                    {
+                      label: `Total Sales ${trenDes?.periodLabel || 'Desember 2025'}`,
+                      value: formatRupiahCompact(trenDes?.totalSales || 0),
+                      note: `${formatNumberId(trenDes?.totalTransactions || 0)} receipt · ${formatNumberId(trenDes?.totalTrafficTransactions || 0)} traffic trx`,
+                    },
+                    {
+                      label: 'Puncak Mingguan',
+                      value: trenDes
+                        ? `${trenDes.peakWeek.label} · ${formatRupiahCompact(trenDes.peakWeek.salesAmount)}`
+                        : '-',
+                      note: trenDes
+                        ? `${trenDes.peakWeek.rangeLabel} (${formatPercentId(trenDes.peakWeek.sharePct)})`
+                        : '-',
+                    },
+                    {
+                      label: 'Kontribusi Furn / Aks',
+                      value: trenDes
+                        ? `${formatPercentId(trenDes.decemberContribution.furniturePct)} / ${formatPercentId(trenDes.decemberContribution.aksesorisPct)}`
+                        : '-',
+                      note: trenDes
+                        ? `Golden Window 14–21: ${formatPercentId(trenDes.goldenWindowSharePct)} trx`
+                        : '-',
+                    },
+                    {
+                      label: 'Dana Kini & Rupa-Rupa',
+                      value: trenDes
+                        ? `${formatNumberId(trenDes.financingTotals.danaKiniTransactions)} & ${formatNumberId(trenDes.financingTotals.ruparupaTransactions)} Trx`
+                        : '-',
+                      note: trenDes
+                        ? `DK ${formatRupiahCompact(trenDes.financingTotals.danaKiniAmount)} · RR ${formatRupiahCompact(trenDes.financingTotals.ruparupaAmount)}`
+                        : '-',
+                    },
+                  ]
+              : [
+                  {
+                    label: 'Cakupan Departemen',
+                    value: `${smtByDept?.totalDepts || 0} Departemen`,
+                    note: `${smtByDept?.activeSmtCount || 0} SMT aktif (${smtByDept?.prevMonthLabel || report.prevMonthLabel})`,
+                  },
+                  {
+                    label: 'Paling Sering di 5 Terbawah',
+                    value: smtByDept?.frequentBottom[0]?.name || '-',
+                    note: smtByDept?.frequentBottom[0]
+                      ? `${smtByDept.frequentBottom[0].count}/${smtByDept.totalDepts} Dept (${formatPercentId(smtByDept.frequentBottom[0].sharePct)})`
+                      : '-',
+                  },
+                  {
+                    label: 'Paling Sering di 5 Teratas',
+                    value: smtByDept?.frequentTop[0]?.name || '-',
+                    note: smtByDept?.frequentTop[0]
+                      ? `${smtByDept.frequentTop[0].count}/${smtByDept.totalDepts} Dept (${formatPercentId(smtByDept.frequentTop[0].sharePct)})`
+                      : '-',
+                  },
+                  {
+                    label: isSmtBottom ? 'SMT Berulang ≥5× Terbawah' : 'SMT Berulang ≥5× Teratas',
+                    value: `${activeFrequentList.filter((s) => s.count >= 5).length} SMT`,
+                    note: `Dari ${activeFrequentList.length} SMT yang muncul di daftar`,
+                  },
+                ];
+
+  return (
+    <div className="space-y-6">
+      {/* Header Bar + Slide Selector */}
+      <section className="relative overflow-hidden backdrop-blur-xl backdrop-saturate-150 bg-white/45 rounded-[24px] p-5 sm:p-6 border border-white/55 border-t-white/80 border-l-white/70 liquid-glass-card space-y-5">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-14 liquid-glass-sheen" />
+
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="text-xl sm:text-2xl font-extrabold text-[#1D2B45] tracking-tight">
+              Download Presentasi Laporan
+            </h1>
+            <p className="text-xs sm:text-sm text-stone-700 font-medium">
+              Periode {report.prevMonthFullLabel}
+              <span aria-hidden="true" className="mx-2 text-stone-400">·</span>
+              Akumulasi {report.ytdLabel}
+              <span aria-hidden="true" className="mx-2 text-stone-400">·</span>
+              Format 16:9 JPG (1920 × 1080)
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleDownloadCurrent}
+              disabled={renderingKey === activeSlideKey}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1E4B6B] hover:bg-[#163A54] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Download className="h-4 w-4" strokeWidth={2.2} />
+              <span>Download Slide {activeSlideMeta.indexLabel}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadAll}
+              disabled={downloadingAll}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/70 hover:bg-white/90 disabled:opacity-60 text-[#1D2B45] border border-white/80 text-xs sm:text-sm font-semibold shadow-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {downloadingAll ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" strokeWidth={2.1} />
+              )}
+              <span>
+                {downloadingAll
+                  ? `Mengunduh ${EXPORT_SLIDES.length} Slide...`
+                  : `Download Semua (${EXPORT_SLIDES.length} Slide)`}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* 6 Interactive Report Tabs (2x3 Balanced Grid) */}
+        <div
+          role="tablist"
+          aria-label="Pilih slide laporan"
+          className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"
+        >
+          {TAB_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const isSelected = item.key === activeTab;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => setActiveTab(item.key)}
+                className={`group text-left p-3.5 rounded-2xl border transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E4B6B] ${
+                  isSelected
+                    ? 'bg-white/85 border-[#1E4B6B]/45 shadow-[0_8px_22px_-8px_rgba(30,75,107,0.3)]'
+                    : 'bg-white/35 border-white/55 hover:bg-white/60 hover:border-white/80'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <span
+                      className={`h-8 w-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                        isSelected
+                          ? 'bg-[#1E4B6B] text-white'
+                          : 'bg-white/70 text-stone-700 group-hover:bg-white'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" strokeWidth={2.1} />
+                    </span>
+                    <span className="text-[13px] font-bold text-[#1D2B45] truncate">
+                      {item.indexLabel}. {item.title}
+                    </span>
+                  </span>
+                </div>
+                <p className="mt-1.5 text-[11px] leading-snug text-stone-600 line-clamp-2">
+                  {item.subtitle}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Live 16:9 Slide Preview Card */}
+      <section className="relative overflow-hidden backdrop-blur-xl backdrop-saturate-150 bg-white/45 rounded-[24px] p-5 sm:p-6 border border-white/55 border-t-white/80 border-l-white/70 liquid-glass-card space-y-5">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-14 liquid-glass-sheen" />
+
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-[#1D2B45]">
+              Pratinjau Slide {activeSlideMeta.indexLabel} · {activeSlideMeta.title}
+            </h2>
+            <p className="text-xs text-stone-600">{activeSlideMeta.subtitle}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {activeTab === 'smt_by_dept' && (
+              <div
+                role="group"
+                aria-label="Pilih kelompok 5 SMT"
+                className="inline-flex items-center p-1 rounded-xl bg-white/75 border border-white/80 shadow-xs"
+              >
+                <button
+                  type="button"
+                  onClick={() => setSmtDeptMode('bottom')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    smtDeptMode === 'bottom'
+                      ? 'bg-[#DC2626] text-white shadow-xs'
+                      : 'text-stone-700 hover:bg-white'
+                  }`}
+                >
+                  <TrendingDown className="h-3.5 w-3.5" />
+                  <span>5 SMT Terbawah</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSmtDeptMode('top')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    smtDeptMode === 'top'
+                      ? 'bg-[#0E8A6D] text-white shadow-xs'
+                      : 'text-stone-700 hover:bg-white'
+                  }`}
+                >
+                  <TrendingUp className="h-3.5 w-3.5" />
+                  <span>5 SMT Teratas</span>
+                </button>
+              </div>
+            )}
+            {activeTab === 'tren_desember' && (
+              <div
+                role="group"
+                aria-label="Pilih slide Tren Desember"
+                className="inline-flex flex-wrap items-center p-1 rounded-xl bg-white/75 border border-white/80 shadow-xs"
+              >
+                <button
+                  type="button"
+                  onClick={() => setTrenDesMode('summary')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    trenDesMode === 'summary'
+                      ? 'bg-[#1E4B6B] text-white shadow-xs'
+                      : 'text-stone-700 hover:bg-white'
+                  }`}
+                >
+                  <TrendingUp className="h-3.5 w-3.5" />
+                  <span>06A · Summary & Strategi</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTrenDesMode('sales_movement')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    trenDesMode === 'sales_movement'
+                      ? 'bg-[#D97706] text-white shadow-xs'
+                      : 'text-stone-700 hover:bg-white'
+                  }`}
+                >
+                  <CalendarDays className="h-3.5 w-3.5" />
+                  <span>06B · Sales WD, WE & Bulanan</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTrenDesMode('yoy_2025_2024')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    trenDesMode === 'yoy_2025_2024'
+                      ? 'bg-[#0E8A6D] text-white shadow-xs'
+                      : 'text-stone-700 hover:bg-white'
+                  }`}
+                >
+                  <ArrowLeftRight className="h-3.5 w-3.5" />
+                  <span>06C · Tren 2025 vs 2024</span>
+                </button>
+              </div>
+            )}
+            <span className="text-xs font-semibold text-stone-600 tabular-nums">
+              Template Resmi Spark 2027 · 1920 × 1080 px
+            </span>
+          </div>
+        </div>
+
+        {/* 16:9 Canvas Output Frame */}
+        <div className="relative z-10 w-full aspect-video rounded-2xl overflow-hidden bg-white border border-stone-200/80 shadow-[0_14px_34px_-14px_rgba(15,41,74,0.28)] flex items-center justify-center">
+          {activePreviewUrl ? (
+            <img
+              src={activePreviewUrl}
+              alt={`Pratinjau slide ${activeSlideMeta.title}`}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-contain bg-white"
+            />
+          ) : (
+            <div className="flex flex-col items-center gap-2 text-stone-500">
+              <Loader2 className="h-6 w-6 animate-spin text-[#1E4B6B]" />
+              <span className="text-xs font-medium">Menyiapkan slide 16:9...</span>
+            </div>
+          )}
+        </div>
+
+        {/* Clean 4-Metric Strip Below Preview */}
+        <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2 border-t border-white/55">
+          {summaryMetrics.map((m) => (
+            <div key={m.label} className="space-y-0.5">
+              <div className="text-[11.5px] font-semibold text-stone-600">{m.label}</div>
+              <div className="text-base font-extrabold text-[#1D2B45] tabular-nums">{m.value}</div>
+              <div className="text-[11.5px] text-stone-600 tabular-nums">{m.note}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Interactive Breakdown specifically for Tab 05: Pencapaian SMT by Dept */}
+        {activeTab === 'smt_by_dept' && smtByDept && (
+          <div className="relative z-10 space-y-5 pt-4 border-t border-white/55">
+            {/* 1. Nama yang Sering Muncul */}
+            <div className="rounded-2xl bg-white/75 border border-white/80 p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-[#1D2B45]">
+                    Nama yang Paling Sering Muncul — {isSmtBottom ? '5 SMT Terbawah' : '5 SMT Teratas'}
+                  </h3>
+                  <p className="text-xs text-stone-600">
+                    Akumulasi frekuensi kemunculan SMT di kelompok 5 {isSmtBottom ? 'terbawah' : 'teratas'} dari seluruh {smtByDept.totalDepts} departemen aktif ({smtByDept.prevMonthFullLabel}).
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-stone-200/80 text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                      <th className="py-2 pr-3 w-10">#</th>
+                      <th className="py-2 pr-3">Nama SMT</th>
+                      <th className="py-2 px-3 text-right">Frekuensi</th>
+                      <th className="py-2 px-3 text-right">% Dept</th>
+                      <th className="py-2 px-3 text-right">Rata-Rata % Achv</th>
+                      <th className="py-2 pl-3">Daftar Departemen</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-200/60 text-xs">
+                    {activeFrequentList.map((row) => (
+                      <tr key={row.nik} className="hover:bg-white/70">
+                        <td className="py-2.5 pr-3 font-bold text-stone-500 tabular-nums">
+                          {row.rank}
+                        </td>
+                        <td className="py-2.5 pr-3 font-bold text-[#1D2B45] whitespace-nowrap">
+                          {row.name}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-extrabold tabular-nums whitespace-nowrap">
+                          <span
+                            className={`px-2 py-0.5 rounded-md ${
+                              isSmtBottom
+                                ? row.rank <= 3
+                                  ? 'bg-red-100 text-red-700'
+                                  : 'bg-stone-100 text-stone-700'
+                                : row.rank <= 3
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-stone-100 text-stone-700'
+                            }`}
+                          >
+                            {row.count} / {row.totalDepts} Dept
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-semibold text-stone-700 tabular-nums whitespace-nowrap">
+                          {formatPercentId(row.sharePct)}
+                        </td>
+                        <td
+                          className={`py-2.5 px-3 text-right font-bold tabular-nums whitespace-nowrap ${
+                            isSmtBottom ? 'text-red-600' : 'text-emerald-700'
+                          }`}
+                        >
+                          {formatPercentId(row.avgAchievementPct)}
+                        </td>
+                        <td className="py-2.5 pl-3 text-[11px] font-medium text-stone-600">
+                          {row.deptCodes.join(', ')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* 2. Rincian 5 SMT Terbawah / Teratas per Departemen */}
+            <div className="space-y-3">
+              <h3 className="text-sm sm:text-base font-bold text-[#1D2B45]">
+                Rincian {isSmtBottom ? '5 SMT Terbawah' : '5 SMT Teratas'} di Tiap Departemen
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                {smtByDept.departments.map((dept) => {
+                  const rows = isSmtBottom ? dept.bottom5 : dept.top5;
+                  return (
+                    <div
+                      key={dept.deptCode}
+                      className="rounded-2xl bg-white/75 border border-white/85 p-3.5 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-stone-200/70">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="px-2 py-0.5 rounded-md bg-[#1E4B6B] text-white text-[11px] font-extrabold shrink-0">
+                            {dept.deptCode}
+                          </span>
+                          <span className="text-xs font-bold text-[#1D2B45] truncate">
+                            {dept.deptName}
+                          </span>
+                        </div>
+                        <span
+                          className={`text-[11px] font-bold tabular-nums shrink-0 ${
+                            dept.deptAchievementPct >= 100 ? 'text-emerald-700' : 'text-amber-700'
+                          }`}
+                        >
+                          {formatPercentId(dept.deptAchievementPct)}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        {rows.map((item) => (
+                          <div
+                            key={`${dept.deptCode}-${item.nik}`}
+                            className="flex items-center justify-between gap-2 text-[11.5px]"
+                          >
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="w-4 text-[10.5px] font-bold text-stone-400 tabular-nums shrink-0">
+                                {item.rank}.
+                              </span>
+                              <span className="font-semibold text-stone-800 truncate">
+                                {item.name}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                              <span className="text-[10.5px] text-stone-500">
+                                {formatRupiahCompact(item.salesNet)}
+                              </span>
+                              <span
+                                className={`font-bold w-12 text-right ${
+                                  isSmtBottom
+                                    ? item.achievementPct < 30
+                                      ? 'text-red-600'
+                                      : 'text-amber-700'
+                                    : item.achievementPct >= 100
+                                      ? 'text-emerald-700'
+                                      : 'text-[#1E4B6B]'
+                                }`}
+                              >
+                                {formatPercentId(item.achievementPct)}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Interactive Breakdown specifically for Tab 06: Tren Desember */}
+        {activeTab === 'tren_desember' && trenDes && trenDes.hasData && trenDesMode === 'sales_movement' && (
+          <div className="relative z-10 space-y-3 pt-4 border-t border-white/55">
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-[#1D2B45]">
+                Rekap Pergerakan Sales Weekdays, Weekend & Keseluruhan Bulanan · {trenDes.periodLabel}
+              </h3>
+              <p className="text-xs text-stone-600">
+                Perbandingan sales Weekdays vs Weekend di tiap minggu (W1–W5) hingga total keseluruhan {trenDes.periodLabel}.
+              </p>
+            </div>
+            <div className="rounded-2xl bg-white/75 border border-white/85 p-4 overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs tabular-nums">
+                <thead>
+                  <tr className="border-b border-stone-200/80 text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                    <th className="py-2 pr-3 whitespace-nowrap">Minggu</th>
+                    <th className="py-2 px-3 text-right text-[#1E4B6B] whitespace-nowrap">Weekdays</th>
+                    <th className="py-2 px-3 text-right text-[#D97706] whitespace-nowrap">Weekend</th>
+                    <th className="py-2 px-3 text-right text-[#1D2B45] whitespace-nowrap">Total Minggu</th>
+                    <th className="py-2 pl-3 text-right whitespace-nowrap">Share Bulanan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-200/60">
+                  {trenDes.weeklySales.map((w) => {
+                    const wdAmt =
+                      typeof w.weekdaysSales === 'number'
+                        ? w.weekdaysSales
+                        : Math.round(
+                            w.salesAmount *
+                              (w.weekdaysTransactions + w.weekendTransactions > 0
+                                ? w.weekdaysTransactions /
+                                  (w.weekdaysTransactions + w.weekendTransactions)
+                                : w.week === 5
+                                  ? 1
+                                  : 5 / 7)
+                          );
+                    const weAmt =
+                      typeof w.weekendSales === 'number'
+                        ? w.weekendSales
+                        : Math.max(0, w.salesAmount - wdAmt);
+                    return (
+                      <tr key={w.week} className="hover:bg-white/70">
+                        <td className="py-2.5 pr-3 whitespace-nowrap">
+                          <span className="font-bold text-[#1D2B45]">{w.label}</span>{' '}
+                          <span className="text-[11px] text-stone-500">({w.rangeLabel})</span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-bold text-[#1E4B6B] whitespace-nowrap">
+                          {formatRupiahCompact(wdAmt)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-bold text-[#C26D0E] whitespace-nowrap">
+                          {weAmt > 0 ? formatRupiahCompact(weAmt) : '—'}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-extrabold text-[#1D2B45] whitespace-nowrap">
+                          {formatRupiahCompact(w.salesAmount)}
+                        </td>
+                        <td className="py-2.5 pl-3 text-right font-bold text-[#0E8A6D] whitespace-nowrap">
+                          {formatPercentId(w.sharePct)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  <tr className="border-t-2 border-stone-300/80 bg-white/80 font-extrabold">
+                    <td className="py-2.5 pr-3 text-[#1D2B45] whitespace-nowrap">
+                      Total {trenDes.periodLabel}
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-[#1E4B6B] whitespace-nowrap">
+                      {formatRupiahCompact(trenDes.weekdaysSales)} ({trenDes.weekdaysDays} hr)
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-[#C26D0E] whitespace-nowrap">
+                      {formatRupiahCompact(trenDes.weekendSales)} ({trenDes.weekendDays} hr)
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-[#1D2B45] whitespace-nowrap">
+                      {formatRupiahCompact(trenDes.totalSales)}
+                    </td>
+                    <td className="py-2.5 pl-3 text-right text-[#1D2B45] whitespace-nowrap">
+                      100,0%
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'tren_desember' &&
+          trenDes &&
+          trenDes.yoyComparison?.hasData &&
+          trenDesMode === 'yoy_2025_2024' && (() => {
+            const y = trenDes.yoyComparison!;
+            const fmtSign = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')}%`;
+            return (
+              <div className="relative z-10 space-y-5 pt-4 border-t border-white/55">
+                {/* 1. Tabel Perbandingan Mingguan W1-W5 */}
+                <div className="space-y-2.5">
+                  <div>
+                    <h3 className="text-sm sm:text-base font-bold text-[#1D2B45]">
+                      Perbandingan Pergerakan Penjualan Mingguan (Desember 2024 vs 2025)
+                    </h3>
+                    <p className="text-xs text-stone-600">
+                      Seluruh 5 minggu mencatatkan pertumbuhan positif dengan rincian kontribusi Furniture & Aksesoris.
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-white/75 border border-white/85 p-4 overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs tabular-nums">
+                      <thead>
+                        <tr className="border-b border-stone-200/80 text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                          <th className="py-2 pr-3 whitespace-nowrap">Minggu</th>
+                          <th className="py-2 px-3 text-right whitespace-nowrap">Des 2024</th>
+                          <th className="py-2 px-3 text-right text-[#1E4B6B] whitespace-nowrap">Des 2025</th>
+                          <th className="py-2 px-3 text-right text-[#0E8A6D] whitespace-nowrap">Growth</th>
+                          <th className="py-2 px-3 text-right text-[#1E4B6B] whitespace-nowrap">Furn</th>
+                          <th className="py-2 pl-3 text-right text-[#C26D0E] whitespace-nowrap">Aks</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-stone-200/60">
+                        {y.weekly.map((w) => (
+                          <tr key={w.week} className="hover:bg-white/70">
+                            <td className="py-2.5 pr-3 whitespace-nowrap">
+                              <span className="font-bold text-[#1D2B45]">{w.label}</span>{' '}
+                              <span className="text-[11px] text-stone-500">({w.rangeLabel})</span>
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-semibold text-stone-600 whitespace-nowrap">
+                              {formatRupiahCompact(w.sales2024)}
+                            </td>
+                            <td className="py-2.5 px-3 text-right font-extrabold text-[#1D2B45] whitespace-nowrap">
+                              {formatRupiahCompact(w.sales2025)}
+                            </td>
+                            <td
+                              className={`py-2.5 px-3 text-right font-extrabold whitespace-nowrap ${
+                                w.yoyPct >= 0 ? 'text-[#0E8A6D]' : 'text-red-600'
+                              }`}
+                            >
+                              {fmtSign(w.yoyPct)}
+                            </td>
+                            <td
+                              className={`py-2.5 px-3 text-right font-bold whitespace-nowrap ${
+                                w.furnitureYoyPct >= 0 ? 'text-[#1E4B6B]' : 'text-red-600'
+                              }`}
+                            >
+                              {fmtSign(w.furnitureYoyPct)}
+                            </td>
+                            <td
+                              className={`py-2.5 pl-3 text-right font-bold whitespace-nowrap ${
+                                w.aksesorisYoyPct >= 0 ? 'text-[#C26D0E]' : 'text-red-600'
+                              }`}
+                            >
+                              {fmtSign(w.aksesorisYoyPct)}
+                            </td>
+                          </tr>
+                        ))}
+                        <tr className="border-t-2 border-stone-300/80 bg-white/80 font-extrabold">
+                          <td className="py-2.5 pr-3 text-[#1D2B45] whitespace-nowrap">Total Desember</td>
+                          <td className="py-2.5 px-3 text-right text-stone-700 whitespace-nowrap">
+                            {formatRupiahCompact(y.total2024)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-[#1D2B45] whitespace-nowrap">
+                            {formatRupiahCompact(y.total2025)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-[#0E8A6D] whitespace-nowrap">
+                            {fmtSign(y.yoyPct)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-[#1E4B6B] whitespace-nowrap">
+                            {fmtSign(y.furniture.yoyPct)}
+                          </td>
+                          <td className="py-2.5 pl-3 text-right text-[#C26D0E] whitespace-nowrap">
+                            {fmtSign(y.aksesoris.yoyPct)}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* 2. Top Departemen Meningkat */}
+                <div className="rounded-2xl bg-white/75 border border-white/85 p-4 space-y-2.5 overflow-x-auto">
+                  <h4 className="text-sm font-bold text-[#1D2B45]">
+                    Top Departemen Peningkatan Terbesar (Des 2024 → Des 2025)
+                  </h4>
+                  <table className="w-full text-left border-collapse text-xs tabular-nums">
+                    <thead>
+                      <tr className="border-b border-stone-200/80 text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                        <th className="py-1.5 pr-2 whitespace-nowrap">Departemen</th>
+                        <th className="py-1.5 px-2 whitespace-nowrap">Kategori</th>
+                        <th className="py-1.5 px-2 text-right whitespace-nowrap">Des 2024</th>
+                        <th className="py-1.5 px-2 text-right whitespace-nowrap">Des 2025</th>
+                        <th className="py-1.5 pl-2 text-right text-[#0E8A6D] whitespace-nowrap">Kenaikan</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-200/60">
+                      {y.topGrowingDepts.map((d) => (
+                        <tr key={d.deptCode} className="hover:bg-white/70">
+                          <td className="py-2 pr-2 font-bold text-[#1D2B45] whitespace-nowrap">
+                            {d.deptCode} · {d.deptName}
+                          </td>
+                          <td className="py-2 px-2 whitespace-nowrap">
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold ${
+                                d.category === 'FURNITURE'
+                                  ? 'bg-blue-100 text-[#1E4B6B]'
+                                  : 'bg-amber-100 text-[#B45309]'
+                              }`}
+                            >
+                              {d.category === 'FURNITURE' ? 'Furniture' : 'Aksesoris'}
+                            </span>
+                          </td>
+                          <td className="py-2 px-2 text-right text-stone-600 whitespace-nowrap">
+                            {formatRupiahCompact(d.sales2024)}
+                          </td>
+                          <td className="py-2 px-2 text-right font-bold text-[#1D2B45] whitespace-nowrap">
+                            {formatRupiahCompact(d.sales2025)}
+                          </td>
+                          <td className="py-2 pl-2 text-right font-extrabold text-[#0E8A6D] whitespace-nowrap">
+                            +{formatRupiahCompact(d.diffAmount)}{' '}
+                            {d.yoyPct !== null ? `(${fmtSign(d.yoyPct)})` : ''}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
+
+        {activeTab === 'tren_desember' && trenDes && trenDes.hasData && trenDesMode === 'summary' && (
+          <div className="relative z-10 space-y-3 pt-4 border-t border-white/55">
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-[#1D2B45]">
+                Summary Masing-Masing Point Card · {trenDes.periodLabel}
+              </h3>
+              <p className="text-xs text-stone-600">
+                Ringkasan eksekutif dari ke-5 card Tren {trenDes.periodLabel} sebagai acuan penyusunan strategi Desember 2026.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {trenDes.cardSummaries.map((cs, idx) => (
+                <div
+                  key={cs.id}
+                  className={`rounded-2xl bg-white/75 border border-white/85 p-4 space-y-1.5 ${
+                    idx === trenDes.cardSummaries.length - 1 ? 'md:col-span-2' : ''
+                  }`}
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="text-xs font-extrabold uppercase tracking-wide text-[#1E4B6B]">
+                      {cs.title}
+                    </span>
+                    <span className="text-xs font-bold text-[#1D2B45] tabular-nums">
+                      {cs.headline}
+                    </span>
+                  </div>
+                  <p className="text-[12.5px] leading-relaxed text-stone-700">{cs.summary}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Scannable Insight & Review Prose */}
+        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4 border-t border-white/55">
+          <div className="space-y-2.5">
+            <h3 className="text-sm font-bold text-[#1D2B45]">
+              {activeTab === 'tren_desember'
+                ? trenDesMode === 'yoy_2025_2024'
+                  ? 'Kesimpulan Tren Desember 2025 vs 2024'
+                  : 'Insight Kunci Desember 2025 → 2026'
+                : 'Ringkasan Insight'}
+            </h3>
+            <ol className="space-y-2 text-[13px] leading-relaxed text-stone-800 list-decimal pl-5">
+              {currentInsights.map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ol>
+          </div>
+          <div className="space-y-2.5">
+            <h3 className="text-sm font-bold text-[#0E8A6D]">
+              {activeTab === 'tren_desember'
+                ? trenDesMode === 'yoy_2025_2024'
+                  ? 'Insight & Fokus Strategi Tindak Lanjut'
+                  : 'Strategi yang Harus Dilakukan (Desember 2026)'
+                : 'Review & Action Plan'}
+            </h3>
+            <ol className="space-y-2 text-[13px] leading-relaxed text-stone-800 list-decimal pl-5">
+              {currentReviews.map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
