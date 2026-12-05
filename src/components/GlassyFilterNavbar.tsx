@@ -5,6 +5,8 @@ import {
   Users,
   LayoutGrid,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Check,
   Calendar,
   Download,
@@ -38,6 +40,7 @@ import {
   Shapes,
   Store,
   TrendingUp,
+  ArrowLeftRight,
   type LucideIcon,
 } from 'lucide-react';
 import type { DepartmentOption, PeriodOption } from '../types/dashboard';
@@ -107,17 +110,18 @@ function getDepartmentIcon(code: string, name?: string): LucideIcon {
   return Shapes;
 }
 
-type GlassyMenuKey = 'dept' | 'people' | 'smt_dept' | 'tren' | 'periode' | 'download';
+type GlassyMenuKey = 'dept' | 'compare_2526' | 'people' | 'smt_dept' | 'tren' | 'periode' | 'download';
 type GlassyDropdownKey = 'dept' | 'periode';
 
 interface GlassyFilterNavbarProps {
   dept: string;
   periode: string;
-  activeSection: 'store' | 'people' | 'smt_dept' | 'tren' | 'download';
+  activeSection: 'store' | 'compare_2526' | 'people' | 'smt_dept' | 'tren' | 'download';
   departments: DepartmentOption[];
   periods: PeriodOption[];
   onChangeDept: (dept: string) => void;
   onChangePeriode: (periode: string) => void;
+  onSelectCompare2526: () => void;
   onSelectPeople: () => void;
   onSelectSmtDept: () => void;
   onSelectTren: () => void;
@@ -132,6 +136,7 @@ export function GlassyFilterNavbar({
   periods,
   onChangeDept,
   onChangePeriode,
+  onSelectCompare2526,
   onSelectPeople,
   onSelectSmtDept,
   onSelectTren,
@@ -140,8 +145,41 @@ export function GlassyFilterNavbar({
   const prefersReducedMotion = useReducedMotion();
   const [hoveredKey, setHoveredKey] = useState<GlassyMenuKey | null>(null);
   const [openMenu, setOpenMenu] = useState<GlassyDropdownKey | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
+
+  const updateNavScrollState = () => {
+    const el = navRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 2);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+  };
+
+  useEffect(() => {
+    const el = navRef.current;
+    if (!el) return;
+    updateNavScrollState();
+    const ro = new ResizeObserver(() => updateNavScrollState());
+    ro.observe(el);
+    window.addEventListener('resize', updateNavScrollState);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', updateNavScrollState);
+    };
+  }, [openMenu, activeSection]);
+
+  const scrollNavBy = (dir: 'left' | 'right') => {
+    const el = navRef.current;
+    if (!el) return;
+    const step = Math.max(180, Math.round(el.clientWidth * 0.55));
+    el.scrollBy({
+      left: dir === 'left' ? -step : step,
+      behavior: 'smooth',
+    });
+  };
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -189,15 +227,17 @@ export function GlassyFilterNavbar({
   const activeIndicatorKey: GlassyMenuKey | null =
     hoveredKey ??
     openMenu ??
-    (activeSection === 'people'
-      ? 'people'
-      : activeSection === 'smt_dept'
-        ? 'smt_dept'
-        : activeSection === 'tren'
-          ? 'tren'
-          : activeSection === 'download'
-            ? 'download'
-            : null);
+    (activeSection === 'compare_2526'
+      ? 'compare_2526'
+      : activeSection === 'people'
+        ? 'people'
+        : activeSection === 'smt_dept'
+          ? 'smt_dept'
+          : activeSection === 'tren'
+            ? 'tren'
+            : activeSection === 'download'
+              ? 'download'
+              : null);
 
   const handleItemPointerEnter = (key: GlassyMenuKey, pointerType: string) => {
     if (pointerType === 'mouse') {
@@ -208,6 +248,12 @@ export function GlassyFilterNavbar({
   const handleDropdownClick = (key: GlassyDropdownKey) => {
     setHoveredKey(null);
     setOpenMenu((prev) => (prev === key ? null : key));
+  };
+
+  const handleCompare2526Click = () => {
+    setHoveredKey(null);
+    setOpenMenu(null);
+    onSelectCompare2526();
   };
 
   const handlePeopleClick = () => {
@@ -243,7 +289,9 @@ export function GlassyFilterNavbar({
             setHoveredKey(null);
           }
         }}
-        className="pointer-events-none w-full max-w-[1080px] flex justify-center"
+        className={`pointer-events-none w-full flex justify-center transition-all duration-200 ${
+          isExpanded ? 'max-w-[1080px]' : 'max-w-[min(calc(100vw-2rem),780px)]'
+        }`}
       >
         <motion.div
           initial={prefersReducedMotion ? false : { opacity: 0, y: -12, scale: 0.97 }}
@@ -251,7 +299,7 @@ export function GlassyFilterNavbar({
             opacity: 1,
             y: 0,
             scale: 1,
-            width: isExpanded ? '100%' : 'auto',
+            width: '100%',
             borderRadius: isExpanded ? 24 : 28,
           }}
           transition={
@@ -272,12 +320,29 @@ export function GlassyFilterNavbar({
             className="pointer-events-none absolute inset-x-0 top-0 h-12 liquid-glass-sheen"
           />
 
-          {/* Main Floating Pill Row */}
+          {/* Main Floating Pill Row with < and > Horizontal Scroll Controls */}
           <LayoutGroup id="glassy-dashboard-nav">
-            <nav
-              aria-label="Navigasi filter dashboard"
-              className="relative z-10 px-1.5 sm:px-2 py-1.5 flex items-center justify-start sm:justify-center gap-0.5 sm:gap-1 overflow-x-auto max-w-[calc(100vw-2rem)]"
-            >
+            <div className="relative z-10 flex items-center gap-1 px-1.5 sm:px-2 py-1.5 w-full">
+              <button
+                type="button"
+                onClick={() => scrollNavBy('left')}
+                disabled={!canScrollLeft}
+                aria-label="Geser menu ke kiri"
+                className={`h-8 w-8 sm:h-9 sm:w-9 shrink-0 rounded-full inline-flex items-center justify-center border transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70 ${
+                  canScrollLeft
+                    ? 'bg-white/60 hover:bg-white/85 border-white/75 text-stone-900 shadow-xs cursor-pointer'
+                    : 'bg-white/20 border-white/30 text-stone-500/50 cursor-default'
+                }`}
+              >
+                <ChevronLeft className="h-4 w-4" strokeWidth={2.3} />
+              </button>
+
+              <nav
+                ref={navRef}
+                onScroll={updateNavScrollState}
+                aria-label="Navigasi filter dashboard"
+                className="flex-1 min-w-0 flex items-center justify-start gap-0.5 sm:gap-1 overflow-x-auto no-scrollbar scroll-smooth"
+              >
               {/* 1. Departemen (ikon rumah) */}
               <button
                 type="button"
@@ -321,7 +386,40 @@ export function GlassyFilterNavbar({
                 </span>
               </button>
 
-              {/* 2. People */}
+              {/* 2. 2025 vs 2026 (setelah Departemen) */}
+              <button
+                type="button"
+                onPointerEnter={(e) => handleItemPointerEnter('compare_2526', e.pointerType)}
+                onClick={handleCompare2526Click}
+                aria-pressed={activeSection === 'compare_2526'}
+                className={`relative px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-full inline-flex items-center gap-1.5 sm:gap-2 text-[12px] sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70 ${
+                  activeSection === 'compare_2526' || hoveredKey === 'compare_2526'
+                    ? 'text-stone-950'
+                    : 'text-stone-900/90 hover:text-stone-950'
+                }`}
+              >
+                {activeIndicatorKey === 'compare_2526' && (
+                  <motion.span
+                    layoutId="glassy-nav-pill-indicator"
+                    transition={
+                      prefersReducedMotion
+                        ? { duration: 0.01 }
+                        : { type: 'spring', stiffness: 430, damping: 32, mass: 0.72 }
+                    }
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-white/50 border border-white/65 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.92),0_4px_14px_rgba(28,20,12,0.1)]"
+                  />
+                )}
+                <ArrowLeftRight
+                  className={`relative z-10 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 transition-colors ${
+                    activeSection === 'compare_2526' ? 'text-[#1E4B6B]' : 'text-stone-800'
+                  }`}
+                  strokeWidth={2}
+                />
+                <span className="relative z-10">2025 vs 2026</span>
+              </button>
+
+              {/* 3. People */}
               <button
                 type="button"
                 onPointerEnter={(e) => handleItemPointerEnter('people', e.pointerType)}
@@ -503,7 +601,22 @@ export function GlassyFilterNavbar({
                 />
                 <span className="relative z-10">Download</span>
               </button>
-            </nav>
+              </nav>
+
+              <button
+                type="button"
+                onClick={() => scrollNavBy('right')}
+                disabled={!canScrollRight}
+                aria-label="Geser menu ke kanan"
+                className={`h-8 w-8 sm:h-9 sm:w-9 shrink-0 rounded-full inline-flex items-center justify-center border transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70 ${
+                  canScrollRight
+                    ? 'bg-white/60 hover:bg-white/85 border-white/75 text-stone-900 shadow-xs cursor-pointer'
+                    : 'bg-white/20 border-white/30 text-stone-500/50 cursor-default'
+                }`}
+              >
+                <ChevronRight className="h-4 w-4" strokeWidth={2.3} />
+              </button>
+            </div>
           </LayoutGroup>
 
           {/* Expandable Glassmorphic Menu Panel */}

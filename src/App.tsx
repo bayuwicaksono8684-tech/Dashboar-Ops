@@ -17,7 +17,7 @@ export default function App() {
   const [cmh] = useState('Semua CMH');
   const [periode, setPeriode] = useState('11');
   const [dashboardSection, setDashboardSection] = useState<
-    'store' | 'people' | 'smt_dept' | 'tren' | 'download'
+    'store' | 'compare_2526' | 'people' | 'smt_dept' | 'tren' | 'download'
   >('store');
   const [dsType, setDsType] = useState<'DS3' | 'DS6' | 'DS12'>('DS3');
   const [topProdRange, setTopProdRange] = useState<'ytd' | 'month'>('month');
@@ -33,20 +33,33 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const fetchDashboard = useCallback(async () => {
+    const qs = new URLSearchParams({
+      dept,
+      cmh,
+      periode,
+      dsType,
+      topProdRange,
+    });
+    const url = `/api/dashboard?${qs.toString()}`;
+    const delays = [0, 400, 900, 1500];
+
     try {
-      const qs = new URLSearchParams({
-        dept,
-        cmh,
-        periode,
-        dsType,
-        topProdRange,
-      });
-      const res = await fetch(`/api/dashboard?${qs.toString()}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json: DashboardPayload = await res.json();
-      setDashboardData(json);
-    } catch (err) {
-      console.error('Failed to fetch dashboard:', err);
+      for (let attempt = 0; attempt < delays.length; attempt++) {
+        if (delays[attempt] > 0) {
+          await new Promise((r) => setTimeout(r, delays[attempt]));
+        }
+        try {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const json: DashboardPayload = await res.json();
+          setDashboardData(json);
+          return;
+        } catch (err) {
+          if (attempt === delays.length - 1) {
+            console.warn('Dashboard fetch retry exhausted:', err);
+          }
+        }
+      }
     } finally {
       setLoading(false);
     }
@@ -145,6 +158,10 @@ export default function App() {
     setTopProdRange(newPeriode === 'YTD' ? 'ytd' : 'month');
   };
 
+  const handleSelectCompare2526 = () => {
+    setDashboardSection('compare_2526');
+  };
+
   const handleSelectPeople = () => {
     setDashboardSection('people');
   };
@@ -237,6 +254,7 @@ export default function App() {
               topProdRange={topProdRange}
               onChangeDept={handleDeptChange}
               onChangePeriode={handlePeriodeChange}
+              onSelectCompare2526={handleSelectCompare2526}
               onSelectPeople={handleSelectPeople}
               onSelectSmtDept={handleSelectSmtDept}
               onSelectTren={handleSelectTren}

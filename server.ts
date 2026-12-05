@@ -4,6 +4,12 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import type {
   CategoryItem,
+  Cluster2025vs2026Code,
+  Cluster2025vs2026DeptRow,
+  Cluster2025vs2026Payload,
+  Cluster2025vs2026PeriodDeptRow,
+  Cluster2025vs2026PeriodSnapshot,
+  Cluster2025vs2026Summary,
   DashboardPayload,
   DeadstockDeptSummary,
   DeadstockItem,
@@ -30,10 +36,12 @@ const SPREADSHEET_ID = '1NWPME_1D0U174U1ao5jSQkRTkiPx1qoC9bgo3eKlj0Q';
 const GIDS = {
   TARGET: '0',
   DETAIL_SALES: '767002422',
+  SALES_2025_MINUS_DES: '1044123837',
   KATEGORI: '1394997530',
   DEADSTOCK: '415734860',
   PAYMENT_TYPE: '878390261',
   TREN_DESEMBER: '1080937260',
+  MIGRASI_LUASAN: '1844718967',
 };
 
 const FINANCING_PROVIDERS: Array<{ code: string; name: string; matchers: string[] }> = [
@@ -214,6 +222,7 @@ interface SheetState {
   financingRecords: FinancingRecord[];
   ruparupaRecords: RuparupaRecord[];
   trenDesember: TrenDesemberPayload | null;
+  cluster2025vs2026: Cluster2025vs2026Payload | null;
   lastSyncedAt: string;
   isSyncing: boolean;
   syncError: string | null;
@@ -233,6 +242,7 @@ const state: SheetState = {
   financingRecords: [],
   ruparupaRecords: [],
   trenDesember: null,
+  cluster2025vs2026: null,
   lastSyncedAt: '',
   isSyncing: false,
   syncError: null,
@@ -649,6 +659,21 @@ function parseTrenDesemberRows(
   const erp2025 = isNewErpLayout(col2025);
   const erp2024 = isNewErpLayout(col2024);
 
+  const extractTargetAtCol = (baseCol: number): number => {
+    if (baseCol < 0) return 0;
+    for (let r = 0; r <= Math.min(3, rows.length - 1); r++) {
+      const cell = (rows[r]?.[baseCol] || '').trim();
+      const m = cell.match(/target\s*[:=]?\s*([0-9.,]+)/i);
+      if (m && m[1]) {
+        const val = parseUsOrIdNumber(m[1]);
+        if (val > 0) return val;
+      }
+    }
+    return 0;
+  };
+  const targetSales2025 = extractTargetAtCol(col2025);
+  const targetSales2024 = extractTargetAtCol(col2024);
+
   // Per-department sales accumulators (2025 vs 2024)
   const deptSales2025 = new Map<string, number>();
   const deptSales2024 = new Map<string, number>();
@@ -950,17 +975,25 @@ function parseTrenDesemberRows(
     };
   });
 
+  const totalDaysCount = Math.max(1, weekdaysDays + weekendDays);
+  const dailyTargetSales = targetSales2025 > 0 ? targetSales2025 / totalDaysCount : 0;
+
   const dailySales: TrenDesemberDailySales[] = Array.from(dailyMap.values())
     .sort((a, b) => a.day - b.day)
-    .map((d) => ({
-      day: d.day,
-      dateLabel: `${String(d.day).padStart(2, '0')} Des`,
-      dayName: DAY_NAMES_ID[d.dow] || '',
-      week: d.week,
-      isWeekend: d.isWeekend,
-      salesAmount: Math.round(d.salesAmount),
-      transactions: d.receipts.size,
-    }));
+    .map((d) => {
+      const amt = Math.round(d.salesAmount);
+      const targetPct = targetSales2025 > 0 ? (amt / targetSales2025) * 100 : undefined;
+      return {
+        day: d.day,
+        dateLabel: `${String(d.day).padStart(2, '0')} Des`,
+        dayName: DAY_NAMES_ID[d.dow] || '',
+        week: d.week,
+        isWeekend: d.isWeekend,
+        salesAmount: amt,
+        transactions: d.receipts.size,
+        targetPct,
+      };
+    });
 
   // Hourly series (total + per week + Weekdays vs Weekend split weighted by each week's exact WD/WE receipt share)
   const weekWdShares = wkAcc.map((w) => {
@@ -1370,6 +1403,9 @@ function parseTrenDesemberRows(
     periodLabel,
     hasData,
     totalSales: Math.round(totalSales),
+    targetSales: targetSales2025 > 0 ? Math.round(targetSales2025) : undefined,
+    dailyTargetSales: dailyTargetSales > 0 ? Math.round(dailyTargetSales) : undefined,
+    targetSales2024: targetSales2024 > 0 ? Math.round(targetSales2024) : undefined,
     totalTransactions,
     totalTrafficTransactions,
     totalTrafficAmount: Math.round(totalTrafficAmount),
@@ -1430,6 +1466,663 @@ function parseTrenDesemberRows(
   };
 }
 
+function parseDecimalSqm(val: unknown): number {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+  const s = String(val || '').trim().replace(/\s+/g, '');
+  if (!s) return 0;
+  // Format with both dot and comma: infer decimal by last separator
+  if (s.includes('.') && s.includes(',')) {
+    const lastDot = s.lastIndexOf('.');
+    const lastComma = s.lastIndexOf(',');
+    if (lastComma > lastDot) {
+      return Number(s.replace(/\./g, '').replace(',', '.')) || 0;
+    }
+    return Number(s.replace(/,/g, '')) || 0;
+  }
+  if (s.includes(',')) {
+    const parts = s.split(',');
+    if (parts.length === 2 && parts[1].length <= 2) {
+      return Number(s.replace(',', '.')) || 0;
+    }
+    return Number(s.replace(/,/g, '')) || 0;
+  }
+  return Number(s) || 0;
+}
+
+function parseMigrasiAndCluster2025vs2026(
+  migrasiRows: string[][],
+  sales2025Rows: string[][],
+  targetCsvRows: string[][],
+  targets: DepartmentTarget[],
+  storeRow: DepartmentTarget | null
+): Cluster2025vs2026Payload {
+  const fmtRp = (v: number): string => {
+    const abs = Math.abs(v);
+    const sign = v < 0 ? '-' : '';
+    if (abs >= 1_000_000_000) return `${sign}Rp${(abs / 1_000_000_000).toFixed(2).replace('.', ',')} M`;
+    if (abs >= 1_000_000) return `${sign}Rp${(abs / 1_000_000).toFixed(2).replace('.', ',')} Jt`;
+    if (abs >= 1_000) return `${sign}Rp${Math.round(abs / 1_000).toLocaleString('id-ID')} Rb`;
+    return `${sign}Rp${Math.round(abs).toLocaleString('id-ID')}`;
+  };
+  const fmtPct = (v: number): string => `${v.toFixed(1).replace('.', ',')}%`;
+
+  // 1. Parse MIGRASI DAN LUASAN (supports column offset B..H or A..G)
+  let storeSqm2025 = 6825.37;
+  let storeSqm2026 = storeRow?.areaSqm || 2801.18;
+
+  interface MigGroupAcc {
+    groupKey: string;
+    deptName: string;
+    categories: Set<string>;
+    oldCodes: Map<string, { name: string; sqm: number }>;
+    newCodes: string[];
+    newSqm: number;
+  }
+  const groups = new Map<string, MigGroupAcc>();
+  const newDeptSqmMap = new Map<string, number>();
+  const newDeptCatMap = new Map<string, string>();
+
+  // Detect header row & column offset
+  let startCol = 1;
+  let dataStartRow = 2;
+  for (let r = 0; r < Math.min(6, migrasiRows.length); r++) {
+    const row = migrasiRows[r] || [];
+    const idxSeb = row.findIndex((c) => (c || '').trim().toUpperCase() === 'SEBELUM');
+    if (idxSeb >= 0) {
+      startCol = idxSeb;
+      dataStartRow = r + 1;
+      break;
+    }
+  }
+
+  let inStoreSqmSection = false;
+  for (let r = dataStartRow; r < migrasiRows.length; r++) {
+    const row = migrasiRows[r] || [];
+    const c0 = (row[startCol] || '').trim().toUpperCase();
+    const c1 = (row[startCol + 1] || '').trim();
+    const c2 = parseDecimalSqm(row[startCol + 2]);
+    const c3 = (row[startCol + 3] || '').trim().toUpperCase();
+    const c4 = (row[startCol + 4] || '').trim();
+    const c5 = parseDecimalSqm(row[startCol + 5]);
+    const c6 = (row[startCol + 6] || '').trim().toUpperCase();
+
+    if (c0.includes('LUASAN STORE')) {
+      inStoreSqmSection = true;
+      continue;
+    }
+    if (inStoreSqmSection) {
+      const sqmVal = parseDecimalSqm(row[startCol + 1]) || c2;
+      if (c0.includes('2025') && sqmVal > 0) storeSqm2025 = sqmVal;
+      else if (c0.includes('2026') && sqmVal > 0) storeSqm2026 = sqmVal;
+      continue;
+    }
+
+    if (!c0 || !c3) continue;
+
+    // Record exact 2026 SQM & Category per new code (do not overwrite non-zero SQM with 0)
+    if (c5 > 0 && !newDeptSqmMap.has(c3)) {
+      newDeptSqmMap.set(c3, c5);
+    }
+    if (c6 === 'FURNITURE' || c6 === 'AKSESORIS') {
+      newDeptCatMap.set(c3, c6);
+    }
+
+    // Group one-to-many L -> DA/DB/DC/DD under 'DA-DD' (KELS) and many-to-one under newCode
+    const groupKey = c0 === 'L' ? 'DA-DD' : c3;
+    let g = groups.get(groupKey);
+    if (!g) {
+      g = {
+        groupKey,
+        deptName: c0 === 'L' ? 'KELS (DA–DD)' : c4 || DEPT_NAMES[c3] || c3,
+        categories: new Set<string>(),
+        oldCodes: new Map<string, { name: string; sqm: number }>(),
+        newCodes: [],
+        newSqm: 0,
+      };
+      groups.set(groupKey, g);
+    }
+    if (!g.oldCodes.has(c0)) {
+      g.oldCodes.set(c0, { name: c1 || c0, sqm: c2 });
+    }
+    if (!g.newCodes.includes(c3)) {
+      g.newCodes.push(c3);
+    }
+    if (c5 > 0 && g.newSqm === 0) {
+      g.newSqm = c5;
+    }
+    if (c6 === 'FURNITURE' || c6 === 'AKSESORIS') {
+      g.categories.add(c6);
+    }
+  }
+
+  // 2. Apply updated SQM & Category from MIGRASI DAN LUASAN onto TARGET 2026 rows & Store total!
+  for (const t of targets) {
+    const updatedSqm = newDeptSqmMap.get(t.deptCode);
+    if (updatedSqm && updatedSqm > 0) {
+      t.areaSqm = updatedSqm;
+    }
+    const updatedCat = newDeptCatMap.get(t.deptCode);
+    if (updatedCat) {
+      t.category = updatedCat;
+    }
+  }
+  if (storeRow && storeSqm2026 > 0) {
+    storeRow.areaSqm = storeSqm2026;
+  }
+
+  // 3. Parse 2025 MINUS DES (Januari - November 2025 Nett, excludes Dept X) — both YTD and per month
+  const MONTH_FULL_NAMES: Record<number, string> = {
+    1: 'Januari',
+    2: 'Februari',
+    3: 'Maret',
+    4: 'April',
+    5: 'Mei',
+    6: 'Juni',
+    7: 'Juli',
+    8: 'Agustus',
+    9: 'September',
+    10: 'Oktober',
+    11: 'November',
+    12: 'Desember',
+  };
+  const MONTH_SHORT_NAMES: Record<number, string> = {
+    1: 'Jan',
+    2: 'Feb',
+    3: 'Mar',
+    4: 'Apr',
+    5: 'Mei',
+    6: 'Jun',
+    7: 'Jul',
+    8: 'Agu',
+    9: 'Sep',
+    10: 'Okt',
+    11: 'Nov',
+    12: 'Des',
+  };
+  const monthPatterns: Array<{ m: number; re: RegExp }> = [
+    { m: 1, re: /^JAN/i },
+    { m: 2, re: /^FEB/i },
+    { m: 3, re: /^MAR/i },
+    { m: 4, re: /^APR/i },
+    { m: 5, re: /^(MEI|MAY)/i },
+    { m: 6, re: /^JUN/i },
+    { m: 7, re: /^JUL/i },
+    { m: 8, re: /^(AGU|AUG)/i },
+    { m: 9, re: /^SEP/i },
+    { m: 10, re: /^(OKT|OCT)/i },
+    { m: 11, re: /^NOV/i },
+    { m: 12, re: /^(DES|DEC)/i },
+  ];
+  const parseMonthNum = (raw: string): number => {
+    const txt = (raw || '').trim();
+    for (const mp of monthPatterns) {
+      if (mp.re.test(txt)) return mp.m;
+    }
+    return 0;
+  };
+
+  const sales2025ByOldCode = new Map<string, number>();
+  const sales2025ByMonthOldCode = new Map<number, Map<string, number>>();
+  const storeSales2025ByMonth = new Map<number, number>();
+  const months2025Set = new Set<number>();
+  let totalStoreSales2025 = 0;
+
+  for (let r = 1; r < sales2025Rows.length; r++) {
+    const row = sales2025Rows[r];
+    if (!row || row.length < 7) continue;
+    const bulanRaw = (row[0] || '').trim();
+    const mNum = parseMonthNum(bulanRaw);
+    const code = (row[1] || '').trim().toUpperCase();
+    if (!code || code === 'X' || code === 'CODE') continue;
+    const val = parseUsOrIdNumber(row[6]);
+    if (mNum >= 1 && mNum <= 12) {
+      months2025Set.add(mNum);
+      let mMap = sales2025ByMonthOldCode.get(mNum);
+      if (!mMap) {
+        mMap = new Map<string, number>();
+        sales2025ByMonthOldCode.set(mNum, mMap);
+      }
+      mMap.set(code, (mMap.get(code) || 0) + val);
+      storeSales2025ByMonth.set(mNum, (storeSales2025ByMonth.get(mNum) || 0) + val);
+    }
+    sales2025ByOldCode.set(code, (sales2025ByOldCode.get(code) || 0) + val);
+    totalStoreSales2025 += val;
+  }
+
+  // 3b. Parse Target Departemen 2025 block inside TARGET 2026 CSV (monthly Jan..Des + YTD)
+  const target2025JanNovByOldCode = new Map<string, number>();
+  const target2025ByMonthOldCode = new Map<number, Map<string, number>>();
+  const storeTarget2025ByMonth = new Map<number, number>();
+  let totalStoreTarget2025JanNov = 0;
+
+  let t25HeaderRowIdx = -1;
+  for (let r = 0; r < targetCsvRows.length; r++) {
+    const row = targetCsvRows[r] || [];
+    if (row.some((cell) => /TARGET\s+DEPARTEMEN\s+2025/i.test(cell || ''))) {
+      for (let hr = r + 1; hr <= Math.min(r + 3, targetCsvRows.length - 1); hr++) {
+        const hRow = targetCsvRows[hr] || [];
+        if (hRow.some((cell) => /^(DEPARTMENT|DEPT)$/i.test((cell || '').trim()))) {
+          t25HeaderRowIdx = hr;
+          break;
+        }
+      }
+      break;
+    }
+  }
+
+  // Determine 2026 YTD months count from TARGET 2026 (matches Jan-Nov = 11 months)
+  const activeMonths2026 = storeRow
+    ? Object.entries(storeRow.monthly)
+        .filter(([, m]) => (m.netSales || 0) > 0 || (m.target || 0) > 0)
+        .map(([k]) => Number(k))
+    : [];
+  const monthsCount = Math.max(1, Math.min(11, activeMonths2026.length || months2025Set.size || 11));
+
+  if (t25HeaderRowIdx >= 0) {
+    const hRow = targetCsvRows[t25HeaderRowIdx] || [];
+    const codeCol = hRow.findIndex((cell) => /^(DEPARTMENT|DEPT)$/i.test((cell || '').trim()));
+    const monthColMap = new Map<number, number>();
+    hRow.forEach((cell, cIdx) => {
+      const mNum = parseMonthNum(cell || '');
+      if (mNum >= 1 && mNum <= 12 && !monthColMap.has(mNum)) {
+        monthColMap.set(mNum, cIdx);
+      }
+    });
+
+    const effectiveCodeCol = codeCol >= 0 ? codeCol : 2;
+    for (let r = t25HeaderRowIdx + 1; r < targetCsvRows.length; r++) {
+      const row = targetCsvRows[r] || [];
+      const code = (row[effectiveCodeCol] || '').trim().toUpperCase();
+      if (!code || code === 'TOTAL' || code === 'STORE') continue;
+      let sumJanNov = 0;
+      for (let m = 1; m <= monthsCount; m++) {
+        const mc = monthColMap.get(m);
+        if (mc !== undefined) {
+          const mv = parseUsOrIdNumber(row[mc]);
+          sumJanNov += mv;
+          let mMap = target2025ByMonthOldCode.get(m);
+          if (!mMap) {
+            mMap = new Map<string, number>();
+            target2025ByMonthOldCode.set(m, mMap);
+          }
+          mMap.set(code, (mMap.get(code) || 0) + mv);
+          storeTarget2025ByMonth.set(m, (storeTarget2025ByMonth.get(m) || 0) + mv);
+        }
+      }
+      target2025JanNovByOldCode.set(code, sumJanNov);
+      totalStoreTarget2025JanNov += sumJanNov;
+    }
+  }
+
+  // Index 2026 YTD Net Sales & Target per new department code
+  const targetByNewCode = new Map<string, DepartmentTarget>();
+  for (const t of targets) {
+    targetByNewCode.set(t.deptCode, t);
+  }
+
+  // 4. Build migrated department comparison & 4-cluster assignment (2025 Ach% vs 2026 Ach%, benchmark >= 100%)
+  const CLUSTER_ORDER: Record<Cluster2025vs2026Code, number> = {
+    HIJAU: 1,
+    BIRU: 2,
+    KUNING: 3,
+    MERAH: 4,
+  };
+  const CLUSTER_LABELS: Record<Cluster2025vs2026Code, string> = {
+    HIJAU: 'GOOD-GOOD',
+    BIRU: 'GOOD-POOR',
+    KUNING: 'POOR-GOOD',
+    MERAH: 'POOR-POOR',
+  };
+
+  const deptRows: Cluster2025vs2026DeptRow[] = [];
+  for (const g of groups.values()) {
+    const oldCodesArr = Array.from(g.oldCodes.keys());
+    const oldNamesArr = Array.from(g.oldCodes.values()).map((x) => x.name);
+    let sales2025 = 0;
+    let target2025 = 0;
+    let sqm2025 = 0;
+    for (const [oc, info] of g.oldCodes.entries()) {
+      sales2025 += sales2025ByOldCode.get(oc) || 0;
+      target2025 += target2025JanNovByOldCode.get(oc) || 0;
+      sqm2025 += info.sqm;
+    }
+
+    let sales2026 = 0;
+    let target2026 = 0;
+    for (const nc of g.newCodes) {
+      const t = targetByNewCode.get(nc);
+      if (t) {
+        sales2026 += t.ytdNetSales || 0;
+        target2026 += t.ytdTarget || 0;
+      }
+    }
+
+    const sqm2026 = g.newSqm;
+    const sqmDiff = Number((sqm2026 - sqm2025).toFixed(2));
+    const sqmChangePct = sqm2025 > 0 ? ((sqm2026 - sqm2025) / sqm2025) * 100 : 0;
+    const ach2025Pct = target2025 > 0 ? (sales2025 / target2025) * 100 : 0;
+    const ach2026Pct = target2026 > 0 ? (sales2026 / target2026) * 100 : 0;
+
+    const status2025: 'GOOD' | 'POOR' = ach2025Pct >= 100 ? 'GOOD' : 'POOR';
+    const status2026: 'GOOD' | 'POOR' = ach2026Pct >= 100 ? 'GOOD' : 'POOR';
+    const cluster: Cluster2025vs2026Code =
+      status2025 === 'GOOD' && status2026 === 'GOOD'
+        ? 'HIJAU'
+        : status2025 === 'GOOD' && status2026 === 'POOR'
+          ? 'BIRU'
+          : status2025 === 'POOR' && status2026 === 'GOOD'
+            ? 'KUNING'
+            : 'MERAH';
+
+    const catStr =
+      g.categories.size === 1
+        ? Array.from(g.categories)[0]
+        : g.categories.size > 1
+          ? 'FURN & AKS'
+          : 'FURNITURE';
+
+    deptRows.push({
+      groupKey: g.groupKey,
+      oldCodes: oldCodesArr,
+      oldNames: oldNamesArr,
+      newCodes: g.newCodes,
+      deptName: g.deptName,
+      migrationLabel: `${oldCodesArr.join('+')} → ${g.groupKey}`,
+      category: catStr,
+      sqm2025: Number(sqm2025.toFixed(2)),
+      sqm2026: Number(sqm2026.toFixed(2)),
+      sqmDiff,
+      sqmChangePct,
+      sales2025: Math.round(sales2025),
+      target2025: Math.round(target2025),
+      ach2025Pct,
+      sales2026: Math.round(sales2026),
+      target2026: Math.round(target2026),
+      ach2026Pct,
+      status2025,
+      status2026,
+      cluster,
+      clusterLabel: CLUSTER_LABELS[cluster],
+    });
+  }
+
+  // Sort by Cluster priority (GOOD-GOOD -> GOOD-POOR -> POOR-GOOD -> POOR-POOR), then by 2026 Ach% desc, then 2025 Ach% desc
+  deptRows.sort(
+    (a, b) =>
+      CLUSTER_ORDER[a.cluster] - CLUSTER_ORDER[b.cluster] ||
+      b.ach2026Pct - a.ach2026Pct ||
+      b.ach2025Pct - a.ach2025Pct
+  );
+
+  // Store-level totals (Jan-Nov 2025 vs Jan-Nov 2026)
+  const storeSales2025 = Math.round(totalStoreSales2025);
+  const storeTarget2025 = Math.round(totalStoreTarget2025JanNov);
+  const storeAch2025Pct = storeTarget2025 > 0 ? (storeSales2025 / storeTarget2025) * 100 : 0;
+  const storeSales2026 = Math.round(
+    storeRow?.ytdNetSales || targets.reduce((s, t) => s + (t.ytdNetSales || 0), 0)
+  );
+  const storeTarget2026 = Math.round(
+    storeRow?.ytdTarget || targets.reduce((s, t) => s + (t.ytdTarget || 0), 0)
+  );
+  const storeAch2026Pct = storeTarget2026 > 0 ? (storeSales2026 / storeTarget2026) * 100 : 0;
+  const storeSqmDiff = Number((storeSqm2026 - storeSqm2025).toFixed(2));
+  const storeSqmChangePct = storeSqm2025 > 0 ? ((storeSqm2026 - storeSqm2025) / storeSqm2025) * 100 : 0;
+  const storeCluster: Cluster2025vs2026Code =
+    storeAch2025Pct >= 100 && storeAch2026Pct >= 100
+      ? 'HIJAU'
+      : storeAch2025Pct >= 100
+        ? 'BIRU'
+        : storeAch2026Pct >= 100
+          ? 'KUNING'
+          : 'MERAH';
+
+  const clusterDefs: Array<{
+    code: Cluster2025vs2026Code;
+    order: number;
+    label: string;
+    criteria: string;
+  }> = [
+    {
+      code: 'HIJAU',
+      order: 1,
+      label: 'GOOD-GOOD',
+      criteria: '2025 ≥ 100% & 2026 ≥ 100%',
+    },
+    {
+      code: 'BIRU',
+      order: 2,
+      label: 'GOOD-POOR',
+      criteria: '2025 ≥ 100% & 2026 < 100%',
+    },
+    {
+      code: 'KUNING',
+      order: 3,
+      label: 'POOR-GOOD',
+      criteria: '2025 < 100% & 2026 ≥ 100%',
+    },
+    {
+      code: 'MERAH',
+      order: 4,
+      label: 'POOR-POOR',
+      criteria: '2025 < 100% & 2026 < 100%',
+    },
+  ];
+
+  const clusters: Cluster2025vs2026Summary[] = clusterDefs.map((cd) => {
+    const matched = deptRows.filter((d) => d.cluster === cd.code);
+    return {
+      ...cd,
+      count: matched.length,
+      deptCodes: matched.map((d) => d.groupKey),
+      totalSales2025: matched.reduce((s, d) => s + d.sales2025, 0),
+      totalSales2026: matched.reduce((s, d) => s + d.sales2026, 0),
+    };
+  });
+
+  const ggList = deptRows.filter((d) => d.cluster === 'HIJAU');
+  const gpList = deptRows.filter((d) => d.cluster === 'BIRU');
+  const pgList = deptRows.filter((d) => d.cluster === 'KUNING');
+  const ppList = deptRows.filter((d) => d.cluster === 'MERAH');
+  const closestTo100In2026 = [...deptRows].sort((a, b) => b.ach2026Pct - a.ach2026Pct).slice(0, 3);
+  const sharpestDropGp = [...gpList].sort((a, b) => (a.ach2026Pct - a.ach2025Pct) - (b.ach2026Pct - b.ach2025Pct)).slice(0, 2);
+  const expandedAreaDepts = deptRows.filter((d) => d.sqmDiff > 0);
+  const lowestPp = [...ppList].sort((a, b) => a.ach2026Pct - b.ach2026Pct).slice(0, 3);
+
+  const hasData = deptRows.length > 0 && storeSales2025 > 0;
+
+  const insights: string[] = hasData
+    ? [
+        `Pergeseran Pencapaian Store: Pada Jan–Nov 2025 store mencapai ${fmtPct(storeAch2025Pct)} (${fmtRp(storeSales2025)} vs target ${fmtRp(storeTarget2025)}), sedangkan Jan–Nov 2026 berada di ${fmtPct(storeAch2026Pct)} (${fmtRp(storeSales2026)} vs target ${fmtRp(storeTarget2026)}) dengan penyusutan luasan ${fmtPct(storeSqmChangePct)}.`,
+        `Cluster GOOD–POOR (${gpList.length} Dept): ${gpList.length > 0 ? `${gpList.map((d) => d.deptName).slice(0, 4).join(', ')}${gpList.length > 4 ? `, dan ${gpList.length - 4} dept lainnya` : ''} sebelumnya achieve di 2025 namun tertahan di 2026` : 'Nihil'}${sharpestDropGp.length > 0 ? `, penurunan terdalam di ${sharpestDropGp.map((d) => `${d.deptName} (${fmtPct(d.ach2025Pct)} → ${fmtPct(d.ach2026Pct)})`).join(' & ')}` : ''}.`,
+        `Cluster POOR–POOR (${ppList.length} Dept) & Kandidat Terdekat 100%: Belum ada dept di GOOD–GOOD (${ggList.length}) maupun POOR–GOOD (${pgList.length}), namun ${closestTo100In2026.map((d) => `${d.deptName} (${fmtPct(d.ach2026Pct)})`).join(', ')} paling dekat menembus 100% di 2026.`,
+        `Dampak Perubahan Luasan: Sebanyak ${deptRows.filter((d) => d.sqmDiff < 0).length} dari ${deptRows.length} departemen mengalami pengurangan luasan (terbesar BQ Office Seating -86,5% & BA Sofa & Chair -67,1%), sementara hanya ${expandedAreaDepts.map((d) => `${d.deptName} (+${fmtPct(d.sqmChangePct)})`).join(' & ') || 'nihil'} yang bertambah luas.`,
+      ]
+    : [];
+
+  const reviews: string[] = hasData
+    ? [
+        `Dorong Kandidat Terdekat Tembus 100% (${closestTo100In2026.map((d) => d.deptName).join(', ')}): Fokuskan promo penutup, ketersediaan stok hero, dan cross-selling agar segera naik ke cluster GOOD–GOOD / POOR–GOOD.`,
+        `Pulihkan Eks-Achiever GOOD–POOR (${gpList.slice(0, 4).map((d) => d.deptName).join(', ')}): Kompensasi pengurangan luasan display dengan katalog digital/Rupa-Rupa, akselerasi proyek B2B (Commercial & Office), serta refresh hero display.`,
+        `Evaluasi Prioritas POOR–POOR Terendah (${lowestPp.map((d) => d.deptName).join(', ')}): Lakukan kurasi ulang assortment, pangkas stok slow-moving/deadstock, dan perkuat paket bundling bersama Furniture utama.`,
+        `Optimalkan Departemen dengan Tambahan Luasan (${expandedAreaDepts.map((d) => d.deptName).join(', ') || '-'}): Maksimalkan ruang ekstra yang sudah diberikan dengan penataan display unggulan dan edukasi produk SMT agar pencapaian segera ≥ 100%.`,
+      ]
+    : [];
+
+  // 5. Build period snapshots (YTD + Months 1..monthsCount) with SQM productivity
+  const classifyCluster = (a25: number, a26: number): Cluster2025vs2026Code =>
+    a25 >= 100 && a26 >= 100
+      ? 'HIJAU'
+      : a25 >= 100
+        ? 'BIRU'
+        : a26 >= 100
+          ? 'KUNING'
+          : 'MERAH';
+
+  const buildPeriodSnapshot = (
+    key: string,
+    label: string,
+    shortLabel: string,
+    monthNum: number | null
+  ): Cluster2025vs2026PeriodSnapshot => {
+    const isYtd = monthNum === null;
+    const divisor = isYtd ? monthsCount : 1;
+
+    const pDepts: Cluster2025vs2026PeriodDeptRow[] = [];
+    for (const g of groups.values()) {
+      let s25 = 0;
+      let t25 = 0;
+      let sqm25 = 0;
+      for (const [oc, info] of g.oldCodes.entries()) {
+        sqm25 += info.sqm;
+        if (isYtd) {
+          s25 += sales2025ByOldCode.get(oc) || 0;
+          t25 += target2025JanNovByOldCode.get(oc) || 0;
+        } else {
+          s25 += sales2025ByMonthOldCode.get(monthNum)?.get(oc) || 0;
+          t25 += target2025ByMonthOldCode.get(monthNum)?.get(oc) || 0;
+        }
+      }
+
+      let s26 = 0;
+      let t26 = 0;
+      for (const nc of g.newCodes) {
+        const t = targetByNewCode.get(nc);
+        if (!t) continue;
+        if (isYtd) {
+          s26 += t.ytdNetSales || 0;
+          t26 += t.ytdTarget || 0;
+        } else {
+          s26 += t.monthly[monthNum]?.netSales || 0;
+          t26 += t.monthly[monthNum]?.target || 0;
+        }
+      }
+
+      const sqm26 = g.newSqm;
+      const sqmD = Number((sqm26 - sqm25).toFixed(2));
+      const sqmChg = sqm25 > 0 ? ((sqm26 - sqm25) / sqm25) * 100 : 0;
+      const a25 = t25 > 0 ? (s25 / t25) * 100 : 0;
+      const a26 = t26 > 0 ? (s26 / t26) * 100 : 0;
+      const prod25 = sqm25 > 0 ? s25 / divisor / sqm25 : 0;
+      const prod26 = sqm26 > 0 ? s26 / divisor / sqm26 : 0;
+      const prodChg = prod25 > 0 ? ((prod26 - prod25) / prod25) * 100 : 0;
+      const cl = classifyCluster(a25, a26);
+      const oldCodesArr = Array.from(g.oldCodes.keys());
+      const catStr =
+        g.categories.size === 1
+          ? Array.from(g.categories)[0]
+          : g.categories.size > 1
+            ? 'FURN & AKS'
+            : 'FURNITURE';
+
+      pDepts.push({
+        groupKey: g.groupKey,
+        deptName: g.deptName,
+        migrationLabel: `${oldCodesArr.join('+')} → ${g.groupKey}`,
+        category: catStr,
+        sqm2025: Number(sqm25.toFixed(2)),
+        sqm2026: Number(sqm26.toFixed(2)),
+        sqmDiff: sqmD,
+        sqmChangePct: sqmChg,
+        sales2025: Math.round(s25),
+        target2025: Math.round(t25),
+        ach2025Pct: a25,
+        prodSqm2025: Math.round(prod25),
+        sales2026: Math.round(s26),
+        target2026: Math.round(t26),
+        ach2026Pct: a26,
+        prodSqm2026: Math.round(prod26),
+        prodSqmChangePct: prodChg,
+        cluster: cl,
+        clusterLabel: CLUSTER_LABELS[cl],
+      });
+    }
+
+    pDepts.sort((a, b) => b.ach2026Pct - a.ach2026Pct || b.ach2025Pct - a.ach2025Pct);
+
+    const stS25 = Math.round(isYtd ? totalStoreSales2025 : storeSales2025ByMonth.get(monthNum) || 0);
+    const stT25 = Math.round(
+      isYtd ? totalStoreTarget2025JanNov : storeTarget2025ByMonth.get(monthNum) || 0
+    );
+    const stA25 = stT25 > 0 ? (stS25 / stT25) * 100 : 0;
+
+    const stS26 = Math.round(
+      isYtd
+        ? storeRow?.ytdNetSales || targets.reduce((s, t) => s + (t.ytdNetSales || 0), 0)
+        : storeRow?.monthly[monthNum]?.netSales ||
+            targets.reduce((s, t) => s + (t.monthly[monthNum]?.netSales || 0), 0)
+    );
+    const stT26 = Math.round(
+      isYtd
+        ? storeRow?.ytdTarget || targets.reduce((s, t) => s + (t.ytdTarget || 0), 0)
+        : storeRow?.monthly[monthNum]?.target ||
+            targets.reduce((s, t) => s + (t.monthly[monthNum]?.target || 0), 0)
+    );
+    const stA26 = stT26 > 0 ? (stS26 / stT26) * 100 : 0;
+
+    const stProd25 = storeSqm2025 > 0 ? Math.round(stS25 / divisor / storeSqm2025) : 0;
+    const stProd26 = storeSqm2026 > 0 ? Math.round(stS26 / divisor / storeSqm2026) : 0;
+    const stProdChg = stProd25 > 0 ? ((stProd26 - stProd25) / stProd25) * 100 : 0;
+    const stCl = classifyCluster(stA25, stA26);
+
+    return {
+      key,
+      label,
+      shortLabel,
+      monthsDivisor: divisor,
+      storeSales2025: stS25,
+      storeTarget2025: stT25,
+      storeAch2025Pct: stA25,
+      storeProdSqm2025: stProd25,
+      storeSales2026: stS26,
+      storeTarget2026: stT26,
+      storeAch2026Pct: stA26,
+      storeProdSqm2026: stProd26,
+      storeProdSqmChangePct: stProdChg,
+      storeCluster: stCl,
+      storeClusterLabel: CLUSTER_LABELS[stCl],
+      departments: pDepts,
+    };
+  };
+
+  const periods: Cluster2025vs2026PeriodSnapshot[] = [];
+  if (hasData) {
+    periods.push(buildPeriodSnapshot('YTD', 'YTD (Jan–Nov)', 'YTD', null));
+    for (let m = 1; m <= monthsCount; m++) {
+      periods.push(
+        buildPeriodSnapshot(
+          String(m),
+          MONTH_FULL_NAMES[m] || `Bulan ${m}`,
+          MONTH_SHORT_NAMES[m] || `B${m}`,
+          m
+        )
+      );
+    }
+  }
+
+  return {
+    hasData,
+    periodLabel: 'Jan–Nov 2025 vs Jan–Nov 2026',
+    monthsCount,
+    storeSqm2025: Number(storeSqm2025.toFixed(2)),
+    storeSqm2026: Number(storeSqm2026.toFixed(2)),
+    storeSqmDiff,
+    storeSqmChangePct,
+    storeSales2025,
+    storeTarget2025,
+    storeAch2025Pct,
+    storeSales2026,
+    storeTarget2026,
+    storeAch2026Pct,
+    storeCluster,
+    storeClusterLabel: CLUSTER_LABELS[storeCluster],
+    clusters,
+    departments: deptRows,
+    periods,
+    insights,
+    reviews,
+  };
+}
+
 async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
   if (state.isSyncing) return;
   state.isSyncing = true;
@@ -1454,6 +2147,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
           state.financingRecords = cached.financingRecords || [];
           state.ruparupaRecords = cached.ruparupaRecords || [];
           state.trenDesember = cached.trenDesember || null;
+          state.cluster2025vs2026 = cached.cluster2025vs2026 || null;
           state.lastSyncedAt = cached.lastSyncedAt || '';
         }
       } catch {
@@ -1470,6 +2164,8 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
       detailSalesRows,
       paymentTypeRows,
       trenDesemberRows,
+      sales2025Rows,
+      migrasiLuasanRows,
     ] = await Promise.all([
       fetchGvizJson(GIDS.TARGET),
       fetchCsvTab(GIDS.TARGET),
@@ -1479,6 +2175,14 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
       fetchCsvTab(GIDS.PAYMENT_TYPE),
       fetchCsvTab(GIDS.TREN_DESEMBER).catch((err) => {
         console.warn('[Sheets Sync] TREN DESEMBER fetch skipped:', err instanceof Error ? err.message : err);
+        return [] as string[][];
+      }),
+      fetchCsvTab(GIDS.SALES_2025_MINUS_DES).catch((err) => {
+        console.warn('[Sheets Sync] 2025 MINUS DES fetch skipped:', err instanceof Error ? err.message : err);
+        return [] as string[][];
+      }),
+      fetchCsvTab(GIDS.MIGRASI_LUASAN).catch((err) => {
+        console.warn('[Sheets Sync] MIGRASI DAN LUASAN fetch skipped:', err instanceof Error ? err.message : err);
         return [] as string[][];
       }),
     ]);
@@ -1891,7 +2595,14 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
       }
     }
 
-    // 6. Parse TREN DESEMBER CSV (Cols A..I = Detail Sales Des 2025, Cols K..T = Payment Type Des 2025, Cols V..X = Traffic Hour/Week)
+    // 6. Parse TREN DESEMBER CSV & 7. Parse MIGRASI DAN LUASAN + 2025 MINUS DES + Target 2025 (also updates store & dept SQM)
+    const parsedCluster2025vs2026 = parseMigrasiAndCluster2025vs2026(
+      migrasiLuasanRows,
+      sales2025Rows,
+      targetCsvRows,
+      parsedTargets,
+      storeRow
+    );
     const parsedTrenDesember = parseTrenDesemberRows(trenDesemberRows, parsedTargets);
 
     state.targets = parsedTargets;
@@ -1907,6 +2618,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
     state.financingRecords = parsedFinancing;
     state.ruparupaRecords = parsedRuparupa;
     state.trenDesember = parsedTrenDesember;
+    state.cluster2025vs2026 = parsedCluster2025vs2026;
     state.lastSyncedAt = new Date().toISOString();
 
     // Save disk cache for instant restarts
@@ -1928,6 +2640,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
           financingRecords: state.financingRecords,
           ruparupaRecords: state.ruparupaRecords,
           trenDesember: state.trenDesember,
+          cluster2025vs2026: state.cluster2025vs2026,
           lastSyncedAt: state.lastSyncedAt,
         })
       );
@@ -1940,7 +2653,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
       totalTransactions: state.sheetSales.length + localEdits.addedSales.length,
     });
     console.log(
-      `[Sheets Sync] Loaded ${parsedTargets.length} depts, ${parsedSmtTargets.length} SMT targets, ${parsedSales.length} sales, ${parsedCurrentMonthSales.length} current-month sales (${currentMonthHeader || 'N/A'}), ${parsedCategories.length} categories, ${parsedDeadstock.length} deadstock SKUs, ${parsedFinancing.length} financing tx, ${parsedRuparupa.length} RR tx, Tren Des 25 (${parsedTrenDesember.hasData ? parsedTrenDesember.totalTransactions + ' trx' : 'empty'}).`
+      `[Sheets Sync] Loaded ${parsedTargets.length} depts, ${parsedSmtTargets.length} SMT targets, ${parsedSales.length} sales, ${parsedCurrentMonthSales.length} current-month sales (${currentMonthHeader || 'N/A'}), ${parsedCategories.length} categories, ${parsedDeadstock.length} deadstock SKUs, ${parsedFinancing.length} financing tx, ${parsedRuparupa.length} RR tx, Tren Des 25 (${parsedTrenDesember.hasData ? parsedTrenDesember.totalTransactions + ' trx' : 'empty'}), Cluster 25v26 (${parsedCluster2025vs2026.departments.length} depts, Store SQM ${parsedCluster2025vs2026.storeSqm2025}→${parsedCluster2025vs2026.storeSqm2026}).`
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Gagal sinkronisasi spreadsheet';
@@ -3756,9 +4469,9 @@ function computeDashboard(params: {
           tags.push(dept);
         } else if (dept === 'BI') {
           const hay = `${articleRaw || ''} ${articleNameRaw || ''}`.toUpperCase();
-          if (/BEDDING|BLANKET/.test(hay)) {
+          if (/BEDDING/.test(hay)) {
             tags.push('BI_BEDDING');
-          } else if (/BEDSET|BUNKBED|\bBED\b/.test(hay)) {
+          } else if (/BED\s*SET|BUNKBED|\bBED\b/.test(hay)) {
             tags.push('BI_BED');
           }
         }
@@ -4246,8 +4959,8 @@ function computeDashboard(params: {
           tags.push(dept);
         } else if (dept === 'BI') {
           const hay = `${articleRaw || ''} ${articleNameRaw || ''}`.toUpperCase();
-          if (/BEDDING|BLANKET/.test(hay)) tags.push('BI_BEDDING');
-          else if (/BEDSET|BUNKBED|\bBED\b/.test(hay)) tags.push('BI_BED');
+          if (/BEDDING/.test(hay)) tags.push('BI_BEDDING');
+          else if (/BED\s*SET|BUNKBED|\bBED\b/.test(hay)) tags.push('BI_BED');
         }
         return tags;
       };
@@ -5166,6 +5879,7 @@ function computeDashboard(params: {
           topReviews: smtDeptTopReviews,
         },
         trenDesember: state.trenDesember || undefined,
+        cluster2025vs2026: state.cluster2025vs2026 || undefined,
       };
     })(),
     smtDeptBreakdown: (() => {

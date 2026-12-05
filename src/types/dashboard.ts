@@ -582,6 +582,7 @@ export interface DownloadReportPayload {
     topReviews: string[];
   };
   trenDesember?: TrenDesemberPayload;
+  cluster2025vs2026?: Cluster2025vs2026Payload;
 }
 
 export interface DownloadReportSmtDeptMiniItem {
@@ -704,6 +705,7 @@ export interface TrenDesemberDailySales {
   isWeekend: boolean;
   salesAmount: number;
   transactions: number;
+  targetPct?: number;
 }
 
 export interface TrenDesemberHourlyRow {
@@ -828,6 +830,9 @@ export interface TrenDesemberPayload {
   periodLabel: string;
   hasData: boolean;
   totalSales: number;
+  targetSales?: number;
+  dailyTargetSales?: number;
+  targetSales2024?: number;
   totalTransactions: number;
   totalTrafficTransactions: number;
   totalTrafficAmount: number;
@@ -896,5 +901,108 @@ export interface TrenDesemberPayload {
   december2026Insights: string[];
   december2026Actions: string[];
 }
+
+export type Cluster2025vs2026Code = 'HIJAU' | 'BIRU' | 'KUNING' | 'MERAH';
+
+export interface Cluster2025vs2026DeptRow {
+  groupKey: string;
+  oldCodes: string[];
+  oldNames: string[];
+  newCodes: string[];
+  deptName: string;
+  migrationLabel: string;
+  category: string;
+  sqm2025: number;
+  sqm2026: number;
+  sqmDiff: number;
+  sqmChangePct: number;
+  sales2025: number;
+  target2025: number;
+  ach2025Pct: number;
+  sales2026: number;
+  target2026: number;
+  ach2026Pct: number;
+  status2025: 'GOOD' | 'POOR';
+  status2026: 'GOOD' | 'POOR';
+  cluster: Cluster2025vs2026Code;
+  clusterLabel: string;
+}
+
+export interface Cluster2025vs2026Summary {
+  code: Cluster2025vs2026Code;
+  order: number;
+  label: string;
+  criteria: string;
+  count: number;
+  deptCodes: string[];
+  totalSales2025: number;
+  totalSales2026: number;
+}
+
+export interface Cluster2025vs2026PeriodDeptRow {
+  groupKey: string;
+  deptName: string;
+  migrationLabel: string;
+  category: string;
+  sqm2025: number;
+  sqm2026: number;
+  sqmDiff: number;
+  sqmChangePct: number;
+  sales2025: number;
+  target2025: number;
+  ach2025Pct: number;
+  prodSqm2025: number;
+  sales2026: number;
+  target2026: number;
+  ach2026Pct: number;
+  prodSqm2026: number;
+  prodSqmChangePct: number;
+  cluster: Cluster2025vs2026Code;
+  clusterLabel: string;
+}
+
+export interface Cluster2025vs2026PeriodSnapshot {
+  key: string; // 'YTD' | '1'..'11'
+  label: string; // 'YTD (Jan–Nov)' | 'Januari'..'November'
+  shortLabel: string; // 'YTD' | 'Jan'..'Nov'
+  monthsDivisor: number;
+  storeSales2025: number;
+  storeTarget2025: number;
+  storeAch2025Pct: number;
+  storeProdSqm2025: number;
+  storeSales2026: number;
+  storeTarget2026: number;
+  storeAch2026Pct: number;
+  storeProdSqm2026: number;
+  storeProdSqmChangePct: number;
+  storeCluster: Cluster2025vs2026Code;
+  storeClusterLabel: string;
+  departments: Cluster2025vs2026PeriodDeptRow[];
+}
+
+export interface Cluster2025vs2026Payload {
+  hasData: boolean;
+  periodLabel: string;
+  monthsCount: number;
+  storeSqm2025: number;
+  storeSqm2026: number;
+  storeSqmDiff: number;
+  storeSqmChangePct: number;
+  storeSales2025: number;
+  storeTarget2025: number;
+  storeAch2025Pct: number;
+  storeSales2026: number;
+  storeTarget2026: number;
+  storeAch2026Pct: number;
+  storeCluster: Cluster2025vs2026Code;
+  storeClusterLabel: string;
+  clusters: Cluster2025vs2026Summary[];
+  departments: Cluster2025vs2026DeptRow[];
+  periods?: Cluster2025vs2026PeriodSnapshot[];
+  insights: string[];
+  reviews: string[];
+}
+
+
 
 

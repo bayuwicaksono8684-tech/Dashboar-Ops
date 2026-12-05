@@ -30,6 +30,7 @@ import { PeopleView } from './PeopleView';
 import { DownloadView } from './DownloadView';
 import { SmtDeptAchievementView } from './SmtDeptAchievementView';
 import { TrenDesemberView } from './TrenDesemberView';
+import { Compare2025vs2026View } from './Compare2025vs2026View';
 import { renderDeadstockSummarySlideJpg } from '../utils/deadstockSlideJpg';
 
 interface DashboardViewProps {
@@ -38,11 +39,12 @@ interface DashboardViewProps {
   dept: string;
   cmh: string;
   periode: string;
-  dashboardSection: 'store' | 'people' | 'smt_dept' | 'tren' | 'download';
+  dashboardSection: 'store' | 'compare_2526' | 'people' | 'smt_dept' | 'tren' | 'download';
   dsType: 'DS3' | 'DS6' | 'DS12';
   topProdRange: 'ytd' | 'month';
   onChangeDept: (dept: string) => void;
   onChangePeriode: (periode: string) => void;
+  onSelectCompare2526: () => void;
   onSelectPeople: () => void;
   onSelectSmtDept: () => void;
   onSelectTren: () => void;
@@ -64,6 +66,7 @@ export function DashboardView({
   topProdRange,
   onChangeDept,
   onChangePeriode,
+  onSelectCompare2526,
   onSelectPeople,
   onSelectSmtDept,
   onSelectTren,
@@ -392,7 +395,7 @@ export function DashboardView({
 
   return (
     <div className="max-w-7xl mx-auto px-6 pt-5 pb-24 md:pb-12 space-y-6">
-      {/* Liquid Glass Floating Pill Navbar: Departemen | People | Pencapaian SMT | Tren | Periode | Download */}
+      {/* Liquid Glass Floating Pill Navbar: Departemen | 2025 vs 2026 | People | Pencapaian SMT | Tren | Periode | Download */}
       <GlassyFilterNavbar
         dept={dept}
         periode={periode}
@@ -401,6 +404,7 @@ export function DashboardView({
         periods={data.meta.periods}
         onChangeDept={onChangeDept}
         onChangePeriode={onChangePeriode}
+        onSelectCompare2526={onSelectCompare2526}
         onSelectPeople={onSelectPeople}
         onSelectSmtDept={onSelectSmtDept}
         onSelectTren={onSelectTren}
@@ -409,6 +413,11 @@ export function DashboardView({
 
       {dashboardSection === 'download' && data.downloadReport ? (
         <DownloadView report={data.downloadReport} />
+      ) : dashboardSection === 'compare_2526' ? (
+        <Compare2025vs2026View
+          data={data.downloadReport?.cluster2025vs2026}
+          onRefreshSync={onRefreshSync}
+        />
       ) : dashboardSection === 'tren' ? (
         <TrenDesemberView data={data.trenDesember} />
       ) : dashboardSection === 'smt_dept' && data.smtDeptBreakdown ? (

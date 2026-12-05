@@ -9,7 +9,8 @@ export type DownloadSlideKey =
   | 'smt_dept_top'
   | 'tren_desember'
   | 'tren_desember_sales'
-  | 'tren_desember_yoy';
+  | 'tren_desember_yoy'
+  | 'cluster_2025_2026';
 
 const SLIDE_W = 1920;
 const SLIDE_H = 1080;
@@ -2221,12 +2222,20 @@ export async function renderTrenDesemberSalesMovementSlideJpg(
     topCardY + 13
   );
 
+  const monthlyTarget =
+    t.targetSales && t.targetSales > 0
+      ? t.targetSales
+      : t.dailyTargetSales && t.dailyTargetSales > 0
+        ? t.dailyTargetSales * totalDays
+        : 0;
+  const dailyPacePct = totalDays > 0 ? 100 / totalDays : 3.23;
+
   // Top-right inline legend
   const legendItems: Array<{ label: string; color: string; kind: 'box' | 'line' | 'dash' }> = [
     { label: `Weekdays (${t.weekdaysDays} hr)`, color: ROYAL_LIGHT, kind: 'box' },
     { label: `Weekend (${t.weekendDays} hr)`, color: AMBER, kind: 'box' },
     { label: 'Akumulasi Bulanan', color: NAVY, kind: 'line' },
-    { label: 'Avg WE / WD per Hari', color: '#B45309', kind: 'dash' },
+    { label: 'Avg WE / WD', color: '#B45309', kind: 'dash' },
   ];
   let lxCursor = 1852;
   ctx.font = `700 12px ${FONT_FAMILY}`;
@@ -2284,7 +2293,7 @@ export async function renderTrenDesemberSalesMovementSlideJpg(
       t.weekendAvgDailySales * 1.15,
       ...dailyList.map((d) => d.salesAmount)
     );
-    const dailyMax = Math.ceil((rawDailyMax * 1.16) / 50_000_000) * 50_000_000 || 400_000_000;
+    const dailyMax = Math.ceil((rawDailyMax * 1.24) / 50_000_000) * 50_000_000 || 400_000_000;
     const cumMax = Math.max(100_000_000, t.totalSales * 1.08);
     const daySlotW = dPlotW / dailyList.length;
     const dBarW = Math.min(32, Math.max(16, daySlotW * 0.62));
@@ -2381,13 +2390,28 @@ export async function renderTrenDesemberSalesMovementSlideJpg(
         ctx.fill();
       }
 
-      // Compact daily value on top of bar
+      // Compact daily value on top of bar + % (Sales Harian / Target Bulanan) directly above value
       if (d.salesAmount > 0) {
         ctx.fillStyle = d.isWeekend ? '#92400E' : SLATE_DARK;
-        ctx.font = `${d.isWeekend || isPeakDay ? '800' : '600'} 9.8px ${FONT_FAMILY}`;
+        ctx.font = `${d.isWeekend || isPeakDay ? '800' : '600'} 9.5px ${FONT_FAMILY}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
-        ctx.fillText(fmtRpUltra(d.salesAmount), cx, by - 3);
+        ctx.fillText(fmtRpUltra(d.salesAmount), cx, by - 2);
+
+        const pctVal =
+          monthlyTarget > 0
+            ? (d.salesAmount / monthlyTarget) * 100
+            : typeof d.targetPct === 'number'
+              ? d.targetPct
+              : null;
+        if (pctVal !== null && Number.isFinite(pctVal)) {
+          const pctLabel = `${pctVal.toFixed(1).replace('.', ',')}%`;
+          ctx.fillStyle = pctVal >= dailyPacePct ? EMERALD : ROYAL;
+          ctx.font = `800 9.2px ${FONT_FAMILY}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(pctLabel, cx, Math.max(dPlotY + 9, by - 14));
+        }
       }
 
       // X-axis Day Number
@@ -3154,6 +3178,399 @@ export async function renderTrenDesemberYoySlideJpg(
 
   return canvas.toDataURL('image/jpeg', 0.94);
 }
+
+// ============================================================================
+// SLIDE 07: DEPARTEMEN 2025 VS 2026 (CLUSTER PENCAPAIAN & PERUBAHAN LUASAN)
+// ============================================================================
+export async function renderCluster2025vs2026SlideJpg(
+  report: DownloadReportPayload
+): Promise<string> {
+  const c = report.cluster2025vs2026;
+  const { canvas, ctx } = await createBaseSlideCanvas(
+    'DEPARTEMEN 2025 VS 2026',
+    'Perbandingan Pencapaian Target 2025 vs 2026 (Jan–Nov) & Perubahan Luasan · Good ≥ 100% · Poor < 100%',
+    { titleFontSize: 30 }
+  );
+
+  if (!c || !c.hasData) {
+    drawCard(ctx, 46, 200, 1828, 720, 20, '#FFFFFF', BORDER_SOFT);
+    ctx.fillStyle = SLATE_MUTED;
+    ctx.font = `700 22px ${FONT_FAMILY}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      'Data Departemen 2025 vs 2026 belum tersedia. Lakukan sinkronisasi terlebih dahulu.',
+      SLIDE_W / 2,
+      560
+    );
+    return canvas.toDataURL('image/jpeg', 0.94);
+  }
+
+  const fmtLuas = (v: number): string =>
+    v >= 1000
+      ? v.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+      : v.toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 1 });
+
+  const fmtSignedLuas = (v: number): string => {
+    const sign = v > 0 ? '+' : v < 0 ? '-' : '';
+    return `${sign}${fmtLuas(Math.abs(v))}`;
+  };
+
+  const findCluster = (code: 'HIJAU' | 'BIRU' | 'KUNING' | 'MERAH') =>
+    c.clusters.find((x) => x.code === code) || {
+      code,
+      order: 1,
+      label: '',
+      criteria: '',
+      count: 0,
+      deptCodes: [],
+      totalSales2025: 0,
+      totalSales2026: 0,
+    };
+
+  const cGoodGood = findCluster('HIJAU');
+  const cGoodPoor = findCluster('BIRU');
+  const cPoorGood = findCluster('KUNING');
+  const cPoorPoor = findCluster('MERAH');
+
+  // --------------------------------------------------------------------------
+  // 1. TOP KPI STRIP (y=178..276, h=98)
+  // --------------------------------------------------------------------------
+  const kpiY = 178;
+  const kpiH = 98;
+  const kpiGap = 16;
+  const kpiW = (1828 - kpiGap * 3) / 4;
+
+  drawKpiCard(ctx, 46, kpiY, kpiW, kpiH, {
+    label: 'Pencapaian Store 2025 (Jan–Nov)',
+    value: fmtPct(c.storeAch2025Pct),
+    sub: `Sales ${fmtRpShort(c.storeSales2025)} / Target ${fmtRpShort(c.storeTarget2025)} · ${c.storeAch2025Pct >= 100 ? 'GOOD' : 'POOR'}`,
+    accent: c.storeAch2025Pct >= 100 ? EMERALD : CRIMSON,
+    subColor: c.storeAch2025Pct >= 100 ? EMERALD : CRIMSON,
+    highlightBg: true,
+  });
+
+  drawKpiCard(ctx, 46 + (kpiW + kpiGap) * 1, kpiY, kpiW, kpiH, {
+    label: 'Pencapaian Store 2026 (Jan–Nov)',
+    value: fmtPct(c.storeAch2026Pct),
+    sub: `Sales ${fmtRpShort(c.storeSales2026)} / Target ${fmtRpShort(c.storeTarget2026)} · ${c.storeAch2026Pct >= 100 ? 'GOOD' : 'POOR'}`,
+    accent: c.storeAch2026Pct >= 100 ? EMERALD : ROYAL,
+    subColor: c.storeAch2026Pct >= 100 ? EMERALD : CRIMSON,
+  });
+
+  drawKpiCard(ctx, 46 + (kpiW + kpiGap) * 2, kpiY, kpiW, kpiH, {
+    label: 'Perubahan Luasan Store (2025 → 2026)',
+    value: fmtSignedPct(c.storeSqmChangePct),
+    sub: `${fmtLuas(c.storeSqm2025)} → ${fmtLuas(c.storeSqm2026)} m² (${fmtSignedLuas(c.storeSqmDiff)} m²)`,
+    accent: AMBER,
+    subColor: SLATE_TEXT,
+  });
+
+  drawKpiCard(ctx, 46 + (kpiW + kpiGap) * 3, kpiY, kpiW, kpiH, {
+    label: `Sebaran 4 Cluster (${c.departments.length} Departemen)`,
+    value: `${cGoodGood.count} G–G · ${cGoodPoor.count} G–P · ${cPoorGood.count} P–G · ${cPoorPoor.count} P–P`,
+    sub: `Status Store: ${c.storeClusterLabel} · Good ≥ 100% · Poor < 100%`,
+    accent: NAVY,
+    subColor: NAVY,
+  });
+
+  // --------------------------------------------------------------------------
+  // 2. MAIN BODY (y=290..954, h=664)
+  // --------------------------------------------------------------------------
+  const bodyY = 290;
+  const bodyH = 664;
+  const leftW = 1140;
+  const rightX = 46 + leftW + 18;
+  const rightW = 1874 - rightX;
+
+  // LEFT FULL CARD: Adaptive 2x2 Cluster Quadrant Grid (h=664)
+  drawCard(ctx, 46, bodyY, leftW, bodyH, 18, '#FFFFFF', BORDER_SOFT);
+
+  ctx.fillStyle = NAVY;
+  ctx.font = `800 17.5px ${FONT_FAMILY}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(
+    'Cluster Pencapaian Departemen 2025 vs 2026 & Perubahan Luasan',
+    66,
+    bodyY + 14
+  );
+
+  ctx.fillStyle = SLATE_MUTED;
+  ctx.font = `700 12px ${FONT_FAMILY}`;
+  ctx.textAlign = 'right';
+  ctx.fillText(
+    `Periode ${c.periodLabel} · Good ≥ 100% · Poor < 100%`,
+    46 + leftW - 20,
+    bodyY + 17
+  );
+
+  const qPadX = 18;
+  const qGapX = 14;
+  const qGapY = 14;
+  const qStartX = 46 + qPadX;
+  const qStartY = bodyY + 46;
+  const qTotalW = leftW - qPadX * 2;
+  const qTotalH = bodyH - 46 - 16;
+
+  // Adaptive column widths so populated quadrants get generous space for all columns
+  const leftColEmpty = cGoodGood.count === 0 && cPoorGood.count === 0;
+  const rightColEmpty = cGoodPoor.count === 0 && cPoorPoor.count === 0;
+  const colW: [number, number] =
+    leftColEmpty && !rightColEmpty
+      ? [290, qTotalW - qGapX - 290]
+      : rightColEmpty && !leftColEmpty
+        ? [qTotalW - qGapX - 290, 290]
+        : [(qTotalW - qGapX) / 2, (qTotalW - qGapX) / 2];
+
+  // Adaptive row heights proportional to max departments in top vs bottom row
+  const topRowMax = Math.max(cGoodGood.count, cGoodPoor.count);
+  const botRowMax = Math.max(cPoorGood.count, cPoorPoor.count);
+  const availH = qTotalH - qGapY;
+  const rawTopH =
+    topRowMax + botRowMax > 0
+      ? Math.round((availH * (topRowMax + 2.5)) / (topRowMax + botRowMax + 5))
+      : Math.round(availH / 2);
+  const row0H = Math.max(185, Math.min(availH - 185, rawTopH));
+  const row1H = availH - row0H;
+  const rowHeights: [number, number] = [row0H, row1H];
+
+  const clusterThemes: Record<
+    'HIJAU' | 'BIRU' | 'KUNING' | 'MERAH',
+    {
+      border: string;
+      bg: string;
+      badgeBg: string;
+      titleFg: string;
+      headerBg: string;
+      rowAltBg: string;
+    }
+  > = {
+    HIJAU: {
+      border: '#059669',
+      bg: '#ECFDF5',
+      badgeBg: '#059669',
+      titleFg: '#065F46',
+      headerBg: '#D1FAE5',
+      rowAltBg: 'rgba(255,255,255,0.68)',
+    },
+    BIRU: {
+      border: '#2563EB',
+      bg: '#EFF6FF',
+      badgeBg: '#2563EB',
+      titleFg: '#1E40AF',
+      headerBg: '#DBEAFE',
+      rowAltBg: 'rgba(255,255,255,0.72)',
+    },
+    KUNING: {
+      border: '#D97706',
+      bg: '#FFFBEB',
+      badgeBg: '#D97706',
+      titleFg: '#92400E',
+      headerBg: '#FEF3C7',
+      rowAltBg: 'rgba(255,255,255,0.72)',
+    },
+    MERAH: {
+      border: '#DC2626',
+      bg: '#FEF2F2',
+      badgeBg: '#DC2626',
+      titleFg: '#991B1B',
+      headerBg: '#FEE2E2',
+      rowAltBg: 'rgba(255,255,255,0.74)',
+    },
+  };
+
+  const quadSpecs: Array<{
+    code: 'HIJAU' | 'BIRU' | 'KUNING' | 'MERAH';
+    col: 0 | 1;
+    row: 0 | 1;
+    title: string;
+    subtitle: string;
+  }> = [
+    {
+      code: 'HIJAU',
+      col: 0,
+      row: 0,
+      title: 'GOOD – GOOD',
+      subtitle: '2025 ≥ 100% & 2026 ≥ 100%',
+    },
+    {
+      code: 'BIRU',
+      col: 1,
+      row: 0,
+      title: 'GOOD – POOR',
+      subtitle: '2025 ≥ 100% & 2026 < 100%',
+    },
+    {
+      code: 'KUNING',
+      col: 0,
+      row: 1,
+      title: 'POOR – GOOD',
+      subtitle: '2025 < 100% & 2026 ≥ 100%',
+    },
+    {
+      code: 'MERAH',
+      col: 1,
+      row: 1,
+      title: 'POOR – POOR',
+      subtitle: '2025 < 100% & 2026 < 100%',
+    },
+  ];
+
+  quadSpecs.forEach((qs) => {
+    const qx = qStartX + (qs.col === 0 ? 0 : colW[0] + qGapX);
+    const qy = qStartY + (qs.row === 0 ? 0 : rowHeights[0] + qGapY);
+    const qW = colW[qs.col];
+    const qH = rowHeights[qs.row];
+    const th = clusterThemes[qs.code];
+    const items = c.departments.filter((d) => d.cluster === qs.code);
+
+    drawRoundRect(ctx, qx, qy, qW, qH, 14);
+    ctx.fillStyle = th.bg;
+    ctx.fill();
+    ctx.strokeStyle = th.border;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Left thick visual color accent bar
+    drawRoundRect(ctx, qx, qy, 8, qH, { tl: 14, bl: 14, tr: 0, br: 0 });
+    ctx.fillStyle = th.border;
+    ctx.fill();
+
+    // Header inside quadrant (NO color names, only GOOD/POOR labels)
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = th.titleFg;
+    ctx.font = `800 15px ${FONT_FAMILY}`;
+    ctx.fillText(qs.title, qx + 18, qy + 10);
+
+    ctx.fillStyle = SLATE_TEXT;
+    ctx.font = `600 11.2px ${FONT_FAMILY}`;
+    ctx.fillText(qs.subtitle, qx + 18, qy + 29);
+
+    // Count pill on top-right
+    const cntTxt = `${items.length} Dept`;
+    ctx.font = `800 11.5px ${FONT_FAMILY}`;
+    const cntW = ctx.measureText(cntTxt).width + 18;
+    drawRoundRect(ctx, qx + qW - cntW - 12, qy + 10, cntW, 24, 12);
+    ctx.fillStyle = th.badgeBg;
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(cntTxt, qx + qW - cntW / 2 - 12, qy + 22);
+
+    const innerX = qx + 16;
+    const innerW = qW - 28;
+    const contentTopY = qy + 48;
+
+    if (items.length === 0) {
+      drawRoundRect(ctx, innerX, contentTopY + 12, innerW, Math.max(64, qH - 76), 10);
+      ctx.fillStyle = 'rgba(255,255,255,0.62)';
+      ctx.fill();
+      ctx.strokeStyle = th.headerBg;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = SLATE_MUTED;
+      ctx.font = `600 12.5px ${FONT_FAMILY}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(
+        'Tidak ada departemen',
+        innerX + innerW / 2,
+        contentTopY + 12 + Math.max(64, qH - 76) / 2 - 8
+      );
+      ctx.font = `500 11px ${FONT_FAMILY}`;
+      ctx.fillText(
+        'pada cluster ini',
+        innerX + innerW / 2,
+        contentTopY + 12 + Math.max(64, qH - 76) / 2 + 10
+      );
+      return;
+    }
+
+    // Structured table inside populated cluster box:
+    // Columns: DEPARTEMEN | 2025 (%) | 2026 (%) | PERUBAHAN LUASAN
+    const wideBox = qW >= 620;
+    const tblHeaderH = 22;
+    drawRoundRect(ctx, innerX, contentTopY, innerW, tblHeaderH, 6);
+    ctx.fillStyle = th.headerBg;
+    ctx.fill();
+
+    const col2025X = wideBox ? innerX + innerW - 312 : innerX + innerW - 188;
+    const col2026X = wideBox ? innerX + innerW - 224 : innerX + innerW - 122;
+    const colAreaX = innerX + innerW - 10;
+    const deptMaxW = col2025X - (innerX + 10) - 72;
+
+    const hMid = contentTopY + tblHeaderH / 2;
+    ctx.fillStyle = th.titleFg;
+    ctx.font = `800 10.5px ${FONT_FAMILY}`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillText('DEPARTEMEN', innerX + 10, hMid);
+    ctx.textAlign = 'right';
+    ctx.fillText('2025 (%)', col2025X, hMid);
+    ctx.fillText('2026 (%)', col2026X, hMid);
+    ctx.fillText(wideBox ? 'PERUBAHAN LUASAN (25→26)' : 'LUASAN (25→26)', colAreaX, hMid);
+
+    const rowsStartY = contentTopY + tblHeaderH + 4;
+    const availRowsH = qy + qH - 10 - rowsStartY;
+    const rowH = Math.min(26, availRowsH / Math.max(1, items.length));
+    const fontSize = rowH >= 22 ? 12 : 11;
+
+    items.forEach((d, rIdx) => {
+      const ry = rowsStartY + rIdx * rowH;
+      const midY = ry + rowH / 2;
+
+      if (rIdx % 2 === 0) {
+        drawRoundRect(ctx, innerX, ry, innerW, Math.max(14, rowH - 2), 6);
+        ctx.fillStyle = th.rowAltBg;
+        ctx.fill();
+      }
+
+      // Dept code + full name
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = NAVY;
+      ctx.font = `800 ${fontSize}px ${FONT_FAMILY}`;
+      const deptLabel = `${d.groupKey} · ${d.deptName}`;
+      ctx.fillText(truncateText(ctx, deptLabel, Math.max(120, deptMaxW)), innerX + 10, midY);
+
+      // 2025 (%)
+      ctx.textAlign = 'right';
+      ctx.fillStyle = d.ach2025Pct >= 100 ? EMERALD : CRIMSON;
+      ctx.font = `800 ${fontSize}px ${FONT_FAMILY}`;
+      ctx.fillText(fmtPct(d.ach2025Pct), col2025X, midY);
+
+      // 2026 (%)
+      ctx.fillStyle = d.ach2026Pct >= 100 ? EMERALD : CRIMSON;
+      ctx.font = `800 ${fontSize}px ${FONT_FAMILY}`;
+      ctx.fillText(fmtPct(d.ach2026Pct), col2026X, midY);
+
+      // Perubahan Luasan (2025 -> 2026)
+      const areaColor = d.sqmChangePct > 0 ? EMERALD : d.sqmChangePct < -50 ? CRIMSON : SLATE_DARK;
+      ctx.fillStyle = areaColor;
+      ctx.font = `700 ${fontSize - 0.5}px ${FONT_FAMILY}`;
+      const areaText = wideBox
+        ? `${fmtLuas(d.sqm2025)} → ${fmtLuas(d.sqm2026)} m² (${fmtSignedPct(d.sqmChangePct)})`
+        : `${Math.round(d.sqm2025)}→${Math.round(d.sqm2026)} (${fmtSignedPct(d.sqmChangePct)})`;
+      ctx.fillText(areaText, colAreaX, midY);
+    });
+  });
+
+  // RIGHT PANEL: Kesimpulan & Strategi Departemen 2025 vs 2026
+  drawInsightReviewPanel(ctx, rightX, bodyY, rightW, bodyH, {
+    insightTitle: 'Kesimpulan Departemen 2025 vs 2026',
+    insights: c.insights,
+    reviewTitle: 'Strategi & Tindak Lanjut Cluster',
+    reviews: c.reviews,
+  });
+
+  return canvas.toDataURL('image/jpeg', 0.94);
+}
+
+
 
 
 

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { DownloadReportPayload } from '../types/dashboard';
 import {
+  renderCluster2025vs2026SlideJpg,
   renderFurniproComserSlideJpg,
   renderPencapaianSqmSlideJpg,
   renderPeopleClusterKamusSlideJpg,
@@ -43,7 +44,8 @@ type DownloadTabKey =
   | 'furnipro_comser'
   | 'ruparupa'
   | 'smt_by_dept'
-  | 'tren_desember';
+  | 'tren_desember'
+  | 'cluster_2025_2026';
 
 interface TabMeta {
   key: DownloadTabKey;
@@ -103,6 +105,13 @@ const TAB_ITEMS: TabMeta[] = [
     title: 'Tren Desember',
     subtitle: '06A Summary & Strategi · 06B WD/WE & Bulanan · 06C 2025 vs 2024',
     icon: TrendingUp,
+  },
+  {
+    key: 'cluster_2025_2026',
+    indexLabel: '07',
+    title: 'Departemen 2025 vs 2026',
+    subtitle: 'Cluster Pencapaian 2025 vs 2026 (Good/Poor) & Perubahan Luasan',
+    icon: ArrowLeftRight,
   },
 ];
 
@@ -170,6 +179,13 @@ const EXPORT_SLIDES: ExportSlideMeta[] = [
     subtitle: 'Perbandingan Sales Mingguan (W1–W5) & Kategori Furniture vs Aksesoris',
     filePrefix: '06C-Tren-Desember-2025-vs-2024',
   },
+  {
+    key: 'cluster_2025_2026',
+    indexLabel: '07',
+    title: 'Departemen 2025 vs 2026',
+    subtitle: 'Cluster Pencapaian Target 2025 vs 2026 (Good/Poor) & Perubahan Luasan',
+    filePrefix: '07-Departemen-2025-vs-2026',
+  },
 ];
 
 function triggerJpgDownload(dataUrl: string, filename: string) {
@@ -215,6 +231,7 @@ export function DownloadView({ report }: DownloadViewProps) {
     if (key === 'smt_dept_top') return renderSmtByDeptTopSlideJpg(report);
     if (key === 'tren_desember_sales') return renderTrenDesemberSalesMovementSlideJpg(report);
     if (key === 'tren_desember_yoy') return renderTrenDesemberYoySlideJpg(report);
+    if (key === 'cluster_2025_2026') return renderCluster2025vs2026SlideJpg(report);
     return renderTrenDesemberSlideJpg(report);
   };
 
@@ -290,6 +307,7 @@ export function DownloadView({ report }: DownloadViewProps) {
 
   const smtByDept = report.smtByDept;
   const trenDes = report.trenDesember;
+  const cluster2526 = report.cluster2025vs2026;
   const isSmtBottom = smtDeptMode === 'bottom';
   const activeFrequentList = smtByDept
     ? isSmtBottom
@@ -306,13 +324,15 @@ export function DownloadView({ report }: DownloadViewProps) {
           ? report.furniproComser.insights
           : activeTab === 'ruparupa'
             ? report.ruparupa.insights
-            : activeTab === 'tren_desember'
-              ? trenDesMode === 'yoy_2025_2024'
-                ? trenDes?.yoyComparison?.conclusions || []
-                : trenDes?.december2026Insights || []
-              : isSmtBottom
-                ? smtByDept?.bottomInsights || []
-                : smtByDept?.topInsights || [];
+            : activeTab === 'cluster_2025_2026'
+              ? cluster2526?.insights || []
+              : activeTab === 'tren_desember'
+                ? trenDesMode === 'yoy_2025_2024'
+                  ? trenDes?.yoyComparison?.conclusions || []
+                  : trenDes?.december2026Insights || []
+                : isSmtBottom
+                  ? smtByDept?.bottomInsights || []
+                  : smtByDept?.topInsights || [];
 
   const currentReviews =
     activeTab === 'pencapaian'
@@ -323,13 +343,15 @@ export function DownloadView({ report }: DownloadViewProps) {
           ? report.furniproComser.reviews
           : activeTab === 'ruparupa'
             ? report.ruparupa.reviews
-            : activeTab === 'tren_desember'
-              ? trenDesMode === 'yoy_2025_2024'
-                ? trenDes?.yoyComparison?.insights || []
-                : trenDes?.december2026Actions || []
-              : isSmtBottom
-                ? smtByDept?.bottomReviews || []
-                : smtByDept?.topReviews || [];
+            : activeTab === 'cluster_2025_2026'
+              ? cluster2526?.reviews || []
+              : activeTab === 'tren_desember'
+                ? trenDesMode === 'yoy_2025_2024'
+                  ? trenDes?.yoyComparison?.insights || []
+                  : trenDes?.december2026Actions || []
+                : isSmtBottom
+                  ? smtByDept?.bottomReviews || []
+                  : smtByDept?.topReviews || [];
 
   const summaryMetrics: Array<{ label: string; value: string; note: string }> =
     activeTab === 'pencapaian'
@@ -537,32 +559,72 @@ export function DownloadView({ report }: DownloadViewProps) {
                         : '-',
                     },
                   ]
-              : [
-                  {
-                    label: 'Cakupan Departemen',
-                    value: `${smtByDept?.totalDepts || 0} Departemen`,
-                    note: `${smtByDept?.activeSmtCount || 0} SMT aktif (${smtByDept?.prevMonthLabel || report.prevMonthLabel})`,
-                  },
-                  {
-                    label: 'Paling Sering di 5 Terbawah',
-                    value: smtByDept?.frequentBottom[0]?.name || '-',
-                    note: smtByDept?.frequentBottom[0]
-                      ? `${smtByDept.frequentBottom[0].count}/${smtByDept.totalDepts} Dept (${formatPercentId(smtByDept.frequentBottom[0].sharePct)})`
-                      : '-',
-                  },
-                  {
-                    label: 'Paling Sering di 5 Teratas',
-                    value: smtByDept?.frequentTop[0]?.name || '-',
-                    note: smtByDept?.frequentTop[0]
-                      ? `${smtByDept.frequentTop[0].count}/${smtByDept.totalDepts} Dept (${formatPercentId(smtByDept.frequentTop[0].sharePct)})`
-                      : '-',
-                  },
-                  {
-                    label: isSmtBottom ? 'SMT Berulang ≥5× Terbawah' : 'SMT Berulang ≥5× Teratas',
-                    value: `${activeFrequentList.filter((s) => s.count >= 5).length} SMT`,
-                    note: `Dari ${activeFrequentList.length} SMT yang muncul di daftar`,
-                  },
-                ];
+              : activeTab === 'cluster_2025_2026'
+                ? (() => {
+                    const c = cluster2526;
+                    const g1 = c?.clusters.find((x) => x.code === 'HIJAU');
+                    const g2 = c?.clusters.find((x) => x.code === 'BIRU');
+                    const g3 = c?.clusters.find((x) => x.code === 'KUNING');
+                    const g4 = c?.clusters.find((x) => x.code === 'MERAH');
+                    const fmtSignPct = (v: number) =>
+                      `${v > 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')}%`;
+                    const fmtSignArea = (v: number) =>
+                      `${v > 0 ? '+' : ''}${v.toLocaleString('id-ID', { maximumFractionDigits: 1 })} m²`;
+                    return [
+                      {
+                        label: 'Pencapaian Store 2025 (Jan–Nov)',
+                        value: c ? formatPercentId(c.storeAch2025Pct) : '-',
+                        note: c
+                          ? `Sales ${formatRupiahCompact(c.storeSales2025)} / Target ${formatRupiahCompact(c.storeTarget2025)}`
+                          : '-',
+                      },
+                      {
+                        label: 'Pencapaian Store 2026 (Jan–Nov)',
+                        value: c ? formatPercentId(c.storeAch2026Pct) : '-',
+                        note: c
+                          ? `Sales ${formatRupiahCompact(c.storeSales2026)} / Target ${formatRupiahCompact(c.storeTarget2026)}`
+                          : '-',
+                      },
+                      {
+                        label: 'Perubahan Luasan Store',
+                        value: c ? fmtSignPct(c.storeSqmChangePct) : '-',
+                        note: c
+                          ? `${c.storeSqm2025.toLocaleString('id-ID')} → ${c.storeSqm2026.toLocaleString('id-ID')} m² (${fmtSignArea(c.storeSqmDiff)})`
+                          : '-',
+                      },
+                      {
+                        label: `Sebaran 4 Cluster (${c?.departments.length || 0} Dept)`,
+                        value: `${g1?.count || 0} G–G · ${g2?.count || 0} G–P · ${g3?.count || 0} P–G · ${g4?.count || 0} P–P`,
+                        note: c ? `Status Store: ${c.storeClusterLabel} · Good ≥ 100%` : '-',
+                      },
+                    ];
+                  })()
+                : [
+                    {
+                      label: 'Cakupan Departemen',
+                      value: `${smtByDept?.totalDepts || 0} Departemen`,
+                      note: `${smtByDept?.activeSmtCount || 0} SMT aktif (${smtByDept?.prevMonthLabel || report.prevMonthLabel})`,
+                    },
+                    {
+                      label: 'Paling Sering di 5 Terbawah',
+                      value: smtByDept?.frequentBottom[0]?.name || '-',
+                      note: smtByDept?.frequentBottom[0]
+                        ? `${smtByDept.frequentBottom[0].count}/${smtByDept.totalDepts} Dept (${formatPercentId(smtByDept.frequentBottom[0].sharePct)})`
+                        : '-',
+                    },
+                    {
+                      label: 'Paling Sering di 5 Teratas',
+                      value: smtByDept?.frequentTop[0]?.name || '-',
+                      note: smtByDept?.frequentTop[0]
+                        ? `${smtByDept.frequentTop[0].count}/${smtByDept.totalDepts} Dept (${formatPercentId(smtByDept.frequentTop[0].sharePct)})`
+                        : '-',
+                    },
+                    {
+                      label: isSmtBottom ? 'SMT Berulang ≥5× Terbawah' : 'SMT Berulang ≥5× Teratas',
+                      value: `${activeFrequentList.filter((s) => s.count >= 5).length} SMT`,
+                      note: `Dari ${activeFrequentList.length} SMT yang muncul di daftar`,
+                    },
+                  ];
 
   return (
     <div className="space-y-6">
@@ -614,11 +676,11 @@ export function DownloadView({ report }: DownloadViewProps) {
           </div>
         </div>
 
-        {/* 6 Interactive Report Tabs (2x3 Balanced Grid) */}
+        {/* 7 Interactive Report Tabs */}
         <div
           role="tablist"
           aria-label="Pilih slide laporan"
-          className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"
+          className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"
         >
           {TAB_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -773,16 +835,18 @@ export function DownloadView({ report }: DownloadViewProps) {
           )}
         </div>
 
-        {/* Clean 4-Metric Strip Below Preview */}
-        <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2 border-t border-white/55">
-          {summaryMetrics.map((m) => (
-            <div key={m.label} className="space-y-0.5">
-              <div className="text-[11.5px] font-semibold text-stone-600">{m.label}</div>
-              <div className="text-base font-extrabold text-[#1D2B45] tabular-nums">{m.value}</div>
-              <div className="text-[11.5px] text-stone-600 tabular-nums">{m.note}</div>
-            </div>
-          ))}
-        </div>
+        {/* Clean 4-Metric Strip Below Preview (hidden on Tab 07 so Slide 07 leads directly into Kesimpulan) */}
+        {activeTab !== 'cluster_2025_2026' && (
+          <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2 border-t border-white/55">
+            {summaryMetrics.map((m) => (
+              <div key={m.label} className="space-y-0.5">
+                <div className="text-[11.5px] font-semibold text-stone-600">{m.label}</div>
+                <div className="text-base font-extrabold text-[#1D2B45] tabular-nums">{m.value}</div>
+                <div className="text-[11.5px] text-stone-600 tabular-nums">{m.note}</div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Interactive Breakdown specifically for Tab 05: Pencapaian SMT by Dept */}
         {activeTab === 'smt_by_dept' && smtByDept && (
@@ -1191,11 +1255,13 @@ export function DownloadView({ report }: DownloadViewProps) {
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4 border-t border-white/55">
           <div className="space-y-2.5">
             <h3 className="text-sm font-bold text-[#1D2B45]">
-              {activeTab === 'tren_desember'
-                ? trenDesMode === 'yoy_2025_2024'
-                  ? 'Kesimpulan Tren Desember 2025 vs 2024'
-                  : 'Insight Kunci Desember 2025 → 2026'
-                : 'Ringkasan Insight'}
+              {activeTab === 'cluster_2025_2026'
+                ? 'Kesimpulan Departemen 2025 vs 2026'
+                : activeTab === 'tren_desember'
+                  ? trenDesMode === 'yoy_2025_2024'
+                    ? 'Kesimpulan Tren Desember 2025 vs 2024'
+                    : 'Insight Kunci Desember 2025 → 2026'
+                  : 'Ringkasan Insight'}
             </h3>
             <ol className="space-y-2 text-[13px] leading-relaxed text-stone-800 list-decimal pl-5">
               {currentInsights.map((line, i) => (
@@ -1205,11 +1271,13 @@ export function DownloadView({ report }: DownloadViewProps) {
           </div>
           <div className="space-y-2.5">
             <h3 className="text-sm font-bold text-[#0E8A6D]">
-              {activeTab === 'tren_desember'
-                ? trenDesMode === 'yoy_2025_2024'
-                  ? 'Insight & Fokus Strategi Tindak Lanjut'
-                  : 'Strategi yang Harus Dilakukan (Desember 2026)'
-                : 'Review & Action Plan'}
+              {activeTab === 'cluster_2025_2026'
+                ? 'Strategi & Tindak Lanjut Cluster'
+                : activeTab === 'tren_desember'
+                  ? trenDesMode === 'yoy_2025_2024'
+                    ? 'Insight & Fokus Strategi Tindak Lanjut'
+                    : 'Strategi yang Harus Dilakukan (Desember 2026)'
+                  : 'Review & Action Plan'}
             </h3>
             <ol className="space-y-2 text-[13px] leading-relaxed text-stone-800 list-decimal pl-5">
               {currentReviews.map((line, i) => (
