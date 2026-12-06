@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { User } from 'firebase/auth';
-import { BarChart3, PlusCircle, Table2 } from 'lucide-react';
 import type { DashboardPayload } from './types/dashboard';
-import { initAuth, googleSignIn, logout, getAccessToken } from './lib/firebaseAuth';
-import { TopBar, type AppView } from './components/TopBar';
+import { initAuth, googleSignIn, getAccessToken } from './lib/firebaseAuth';
+import type { AppView } from './components/TopBar';
 import { DashboardView } from './components/DashboardView';
 import { InputDataView, type InputTab } from './components/InputDataView';
 import { SpreadsheetView } from './components/SpreadsheetView';
@@ -24,12 +22,9 @@ export default function App() {
 
   const [dashboardData, setDashboardData] = useState<DashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const [isSyncing, setIsSyncing] = useState(false);
 
   // Google Sheets OAuth state
-  const [user, setUser] = useState<User | null>(null);
   const [isGoogleConnected, setIsGoogleConnected] = useState(false);
-  const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const fetchDashboard = useCallback(async () => {
@@ -69,7 +64,7 @@ export default function App() {
     fetchDashboard();
   }, [fetchDashboard]);
 
-  // Real-time SSE subscription + tab-focus background sync for automatic dashboard & Card CMH updates
+  // Real-time SSE subscription for automatic dashboard & Card CMH updates
   useEffect(() => {
     const evtSource = new EventSource('/api/events');
     const handleUpdate = () => {
@@ -78,20 +73,9 @@ export default function App() {
     evtSource.addEventListener('data-updated', handleUpdate);
     evtSource.addEventListener('sync-complete', handleUpdate);
 
-    let lastFocusSyncAt = Date.now();
-    const handleVisibilityChange = () => {
-      if (document.visibilityState !== 'visible') return;
-      const now = Date.now();
-      if (now - lastFocusSyncAt < 30_000) return;
-      lastFocusSyncAt = now;
-      fetch('/api/sync', { method: 'POST' }).catch(() => {});
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
     return () => {
       evtSource.removeEventListener('data-updated', handleUpdate);
       evtSource.removeEventListener('sync-complete', handleUpdate);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
       evtSource.close();
     };
   }, [fetchDashboard]);
@@ -99,12 +83,10 @@ export default function App() {
   // Initialize Firebase Auth listener
   useEffect(() => {
     const unsubscribe = initAuth(
-      (signedInUser, token) => {
-        setUser(signedInUser);
+      (_signedInUser, token) => {
         setIsGoogleConnected(Boolean(token));
       },
       () => {
-        setUser(null);
         setIsGoogleConnected(false);
       }
     );
@@ -112,40 +94,25 @@ export default function App() {
   }, []);
 
   const handleGoogleLogin = async () => {
-    setIsLoggingIn(true);
     setAuthError(null);
     try {
       const result = await googleSignIn();
       if (result) {
-        setUser(result.user);
         setIsGoogleConnected(Boolean(result.accessToken));
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Login Google dibatalkan atau gagal.';
       setAuthError(msg);
-    } finally {
-      setIsLoggingIn(false);
     }
-  };
-
-  const handleLogout = async () => {
-    await logout();
-    setUser(null);
-    setIsGoogleConnected(false);
   };
 
   const handleRefreshSync = async () => {
-    setIsSyncing(true);
-    try {
-      const token = getAccessToken();
-      await fetch('/api/sync', {
-        method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      });
-      await fetchDashboard();
-    } finally {
-      setIsSyncing(false);
-    }
+    const token = getAccessToken();
+    await fetch('/api/sync', {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+    await fetchDashboard();
   };
 
   const handleDeptChange = (newDept: string) => {
@@ -213,18 +180,6 @@ export default function App() {
       </div>
 
       <div className="relative z-10 flex flex-col min-h-screen">
-        <TopBar
-          activeView={activeView}
-          onNavigate={setActiveView}
-          user={user}
-          isGoogleConnected={isGoogleConnected}
-          isLoggingIn={isLoggingIn}
-          isSyncing={isSyncing || Boolean(dashboardData?.meta.isSyncing)}
-          pendingLocalCount={dashboardData?.meta.pendingLocalCount || 0}
-          onGoogleLogin={handleGoogleLogin}
-          onLogout={handleLogout}
-          onRefreshSync={handleRefreshSync}
-        />
 
         {authError && (
           <div className="max-w-7xl mx-auto w-full px-6 pt-3">
@@ -281,43 +236,6 @@ export default function App() {
 
           {activeView === 'spreadsheet' && <SpreadsheetView />}
         </main>
-
-        {/* Mobile Bottom Tab Bar (Thumb Zone) */}
-        <nav
-          aria-label="Navigasi utama seluler"
-          className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-white/80 backdrop-blur-xl border-t border-white/50 grid grid-cols-3 items-center"
-        >
-          <button
-            type="button"
-            onClick={() => setActiveView('dashboard')}
-            className={`h-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
-              activeView === 'dashboard' ? 'text-[#24577C]' : 'text-[#68717D]'
-            }`}
-          >
-            <BarChart3 className="h-4 w-4" />
-            <span>Dashboard</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleOpenInput('sale')}
-            className={`h-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
-              activeView === 'input' ? 'text-[#24577C]' : 'text-[#68717D]'
-            }`}
-          >
-            <PlusCircle className="h-4 w-4" />
-            <span>Input Data</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveView('spreadsheet')}
-            className={`h-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
-              activeView === 'spreadsheet' ? 'text-[#24577C]' : 'text-[#68717D]'
-            }`}
-          >
-            <Table2 className="h-4 w-4" />
-            <span>Spreadsheet</span>
-          </button>
-        </nav>
       </div>
     </div>
   );

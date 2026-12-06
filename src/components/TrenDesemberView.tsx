@@ -80,10 +80,10 @@ export function TrenDesemberView({ data }: TrenDesemberViewProps) {
   // CHART 1: PERGERAKAN SALES MINGGUAN (SVG Bar + Trend Line)
   // ============================================================================
   const c1W = 640;
-  const c1H = 240;
+  const c1H = 244;
   const c1PadL = 56;
   const c1PadR = 20;
-  const c1PadT = 26;
+  const c1PadT = 30;
   const c1PadB = 26;
   const c1PlotW = c1W - c1PadL - c1PadR;
   const c1PlotH = c1H - c1PadT - c1PadB;
@@ -234,53 +234,53 @@ export function TrenDesemberView({ data }: TrenDesemberViewProps) {
         </div>
 
         <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4 pt-3 border-t border-white/55">
-          <div className="rounded-2xl bg-white/55 border border-white/70 px-2.5 sm:px-4 py-2.5 sm:py-3 flex flex-col justify-between gap-1 min-w-0">
-            <div className="text-[9.5px] sm:text-[11px] font-semibold text-stone-600 whitespace-nowrap tracking-tight">
+          <div className="rounded-2xl bg-white/55 border border-white/70 px-2.5 sm:px-4 py-2.5 sm:py-3 flex flex-col justify-between gap-1 min-w-0 overflow-hidden">
+            <div className="text-[9.5px] sm:text-[11px] font-semibold text-stone-600 truncate tracking-tight">
               Total Sales {data.periodLabel}
             </div>
-            <div className="text-[12.5px] sm:text-lg lg:text-xl font-extrabold text-[#1E4B6B] tabular-nums whitespace-nowrap tracking-tight">
+            <div className="text-[12.5px] sm:text-lg lg:text-xl font-extrabold text-[#1E4B6B] tabular-nums truncate tracking-tight">
               {formatRupiahCompact(data.totalSales)}
             </div>
-            <div className="text-[9px] sm:text-[11px] text-stone-600 tabular-nums whitespace-nowrap tracking-tight">
+            <div className="text-[9px] sm:text-[11px] text-stone-600 tabular-nums truncate tracking-tight">
               Avg {formatRupiahCompact(data.totalSales / (data.weekdaysDays + data.weekendDays))}/hr
             </div>
           </div>
 
-          <div className="rounded-2xl bg-white/55 border border-white/70 px-2.5 sm:px-4 py-2.5 sm:py-3 flex flex-col justify-between gap-1 min-w-0">
-            <div className="text-[9.5px] sm:text-[11px] font-semibold text-stone-600 whitespace-nowrap tracking-tight">
+          <div className="rounded-2xl bg-white/55 border border-white/70 px-2.5 sm:px-4 py-2.5 sm:py-3 flex flex-col justify-between gap-1 min-w-0 overflow-hidden">
+            <div className="text-[9.5px] sm:text-[11px] font-semibold text-stone-600 truncate tracking-tight">
               Puncak Mingguan
             </div>
-            <div className="text-[12.5px] sm:text-lg lg:text-xl font-extrabold text-[#1D2B45] tabular-nums whitespace-nowrap tracking-tight">
+            <div className="text-[12.5px] sm:text-lg lg:text-xl font-extrabold text-[#1D2B45] tabular-nums truncate tracking-tight">
               {data.peakWeek.label} · {formatRupiahCompact(data.peakWeek.salesAmount)}
             </div>
-            <div className="text-[9px] sm:text-[11px] text-[#0E8A6D] font-semibold tabular-nums whitespace-nowrap tracking-tight">
+            <div className="text-[9px] sm:text-[11px] text-[#0E8A6D] font-semibold tabular-nums truncate tracking-tight">
               {data.peakWeek.rangeLabel} ({formatPercentId(data.peakWeek.sharePct)})
             </div>
           </div>
 
-          <div className="rounded-2xl bg-white/55 border border-white/70 px-2.5 sm:px-4 py-2.5 sm:py-3 flex flex-col justify-between gap-1 min-w-0">
-            <div className="text-[9.5px] sm:text-[11px] font-semibold text-stone-600 whitespace-nowrap tracking-tight">
+          <div className="rounded-2xl bg-white/55 border border-white/70 px-2.5 sm:px-4 py-2.5 sm:py-3 flex flex-col justify-between gap-1 min-w-0 overflow-hidden">
+            <div className="text-[9.5px] sm:text-[11px] font-semibold text-stone-600 truncate tracking-tight">
               Furniture vs Aksesoris
             </div>
-            <div className="text-[12.5px] sm:text-lg lg:text-xl font-extrabold text-[#1D2B45] tabular-nums whitespace-nowrap tracking-tight">
+            <div className="text-[12.5px] sm:text-lg lg:text-xl font-extrabold text-[#1D2B45] tabular-nums truncate tracking-tight">
               {formatPercentId(data.decemberContribution.furniturePct)} /{' '}
               {formatPercentId(data.decemberContribution.aksesorisPct)}
             </div>
-            <div className="text-[9px] sm:text-[11px] text-stone-600 tabular-nums whitespace-nowrap tracking-tight">
+            <div className="text-[9px] sm:text-[11px] text-stone-600 tabular-nums truncate tracking-tight">
               F {formatRupiahCompact(data.decemberContribution.furnitureSales)} · A{' '}
               {formatRupiahCompact(data.decemberContribution.aksesorisSales)}
             </div>
           </div>
 
-          <div className="rounded-2xl bg-white/55 border border-white/70 px-2.5 sm:px-4 py-2.5 sm:py-3 flex flex-col justify-between gap-1 min-w-0">
-            <div className="text-[9.5px] sm:text-[11px] font-semibold text-stone-600 whitespace-nowrap tracking-tight">
+          <div className="rounded-2xl bg-white/55 border border-white/70 px-2.5 sm:px-4 py-2.5 sm:py-3 flex flex-col justify-between gap-1 min-w-0 overflow-hidden">
+            <div className="text-[9.5px] sm:text-[11px] font-semibold text-stone-600 truncate tracking-tight">
               Dana Kini & Rupa-Rupa
             </div>
-            <div className="text-[12.5px] sm:text-lg lg:text-xl font-extrabold text-[#1D2B45] tabular-nums whitespace-nowrap tracking-tight">
+            <div className="text-[12.5px] sm:text-lg lg:text-xl font-extrabold text-[#1D2B45] tabular-nums truncate tracking-tight">
               {formatNumberId(data.financingTotals.danaKiniTransactions)} &{' '}
               {formatNumberId(data.financingTotals.ruparupaTransactions)} Trx
             </div>
-            <div className="text-[9px] sm:text-[11px] text-stone-600 tabular-nums whitespace-nowrap tracking-tight">
+            <div className="text-[9px] sm:text-[11px] text-stone-600 tabular-nums truncate tracking-tight">
               Total {formatRupiahCompact(data.financingTotals.danaKiniAmount + data.financingTotals.ruparupaAmount)}
             </div>
           </div>
@@ -320,7 +320,7 @@ export function TrenDesemberView({ data }: TrenDesemberViewProps) {
 
         {/* Focused Week Detail Strip */}
         {activeSalesWk && (
-          <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 bg-white/55 backdrop-blur-md border border-white/70 rounded-xl px-3.5 py-2.5 text-xs tabular-nums">
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 bg-white/65 border border-white/75 rounded-xl px-3.5 py-2.5 text-xs tabular-nums">
             <div className="flex items-center gap-2 font-bold text-[#1D2B45]">
               <span>{activeSalesWk.label}</span>
               <span className="text-stone-400">·</span>
@@ -423,7 +423,7 @@ export function TrenDesemberView({ data }: TrenDesemberViewProps) {
                     />
                     <text
                       x={cx}
-                      y={y - 7}
+                      y={y - 10}
                       textAnchor="middle"
                       className={`text-[11px] font-extrabold tabular-nums ${
                         isPeak ? 'fill-[#B45309]' : 'fill-[#1E4B6B]'
@@ -479,7 +479,7 @@ export function TrenDesemberView({ data }: TrenDesemberViewProps) {
                   key={w.week}
                   type="button"
                   onClick={() => setFocusedSalesWeek(w.week)}
-                  className={`w-full text-left rounded-xl px-3.5 py-2.5 border transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                  className={`w-full text-left rounded-xl px-3.5 py-2.5 border transition-colors cursor-pointer flex items-center justify-between gap-2 ${
                     isSelected
                       ? 'bg-white/80 border-[#1E4B6B]/45 shadow-xs'
                       : 'bg-white/40 border-white/60 hover:bg-white/65'
@@ -594,7 +594,7 @@ export function TrenDesemberView({ data }: TrenDesemberViewProps) {
         )}
 
         {/* Legend + Focused Hour Bar */}
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 bg-white/55 backdrop-blur-md border border-white/70 rounded-xl px-3.5 py-2.5 text-xs tabular-nums">
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 bg-white/65 border border-white/75 rounded-xl px-3.5 py-2.5 text-xs tabular-nums">
           <div className="flex flex-nowrap items-center gap-2.5 sm:gap-3.5 text-[10.5px] sm:text-xs whitespace-nowrap">
             {hourMode !== 'weekly' ? (
               <>
@@ -1079,7 +1079,7 @@ export function TrenDesemberView({ data }: TrenDesemberViewProps) {
 
             {/* Focused Dept Week Strip */}
             {activeDeptWk && (
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 bg-white/55 backdrop-blur-md border border-white/70 rounded-xl px-3 sm:px-3.5 py-2 text-[11.5px] sm:text-xs tabular-nums">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 bg-white/65 border border-white/75 rounded-xl px-3 sm:px-3.5 py-2 text-[11.5px] sm:text-xs tabular-nums">
                 <span className="font-bold text-[#1D2B45] whitespace-nowrap">
                   {activeDeptWk.label} ({activeDeptWk.rangeLabel})
                 </span>
@@ -1310,7 +1310,7 @@ export function TrenDesemberView({ data }: TrenDesemberViewProps) {
 
         {/* Focused Financing Strip */}
         {activeFinWk && (
-          <div className="relative z-10 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-white/55 backdrop-blur-md border border-white/70 rounded-xl px-3 sm:px-3.5 py-2.5 text-[11.5px] sm:text-xs tabular-nums">
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 bg-white/65 border border-white/75 rounded-xl px-3 sm:px-3.5 py-2.5 text-[11.5px] sm:text-xs tabular-nums">
             <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
               <span className="inline-flex items-center gap-1.5 font-bold text-[#0E8A6D] whitespace-nowrap">
                 <span className="w-2.5 h-2.5 rounded-xs bg-[#0E8A6D] inline-block shrink-0" />

@@ -281,7 +281,7 @@ export function GlassyFilterNavbar({
   };
 
   return (
-    <div className="sticky top-[74px] z-30 flex justify-center pointer-events-none">
+    <div className="sticky top-3 z-30 flex justify-center pointer-events-none">
       <div
         ref={containerRef}
         onPointerLeave={(e) => {

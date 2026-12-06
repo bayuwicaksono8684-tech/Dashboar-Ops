@@ -2648,6 +2648,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
       console.error('Cache write error:', err);
     }
 
+    state.isSyncing = false;
     broadcastEvent('sync-complete', {
       lastSyncedAt: state.lastSyncedAt,
       totalTransactions: state.sheetSales.length + localEdits.addedSales.length,
