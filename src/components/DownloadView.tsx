@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
   BarChart3,
+  CalendarCheck,
   CalendarDays,
   Download,
   Loader2,
@@ -25,6 +26,7 @@ import {
   renderTrenDesemberSalesMovementSlideJpg,
   renderTrenDesemberSlideJpg,
   renderTrenDesemberYoySlideJpg,
+  renderWeeklySmtSlideJpg,
   type DownloadSlideKey,
 } from '../utils/downloadReportSlides';
 import {
@@ -45,7 +47,8 @@ type DownloadTabKey =
   | 'ruparupa'
   | 'smt_by_dept'
   | 'tren_desember'
-  | 'cluster_2025_2026';
+  | 'cluster_2025_2026'
+  | 'weekly_smt';
 
 interface TabMeta {
   key: DownloadTabKey;
@@ -112,6 +115,13 @@ const TAB_ITEMS: TabMeta[] = [
     title: 'Departemen 2025 vs 2026',
     subtitle: 'Cluster Pencapaian 2025 vs 2026 (Good/Poor) & Perubahan Luasan',
     icon: ArrowLeftRight,
+  },
+  {
+    key: 'weekly_smt',
+    indexLabel: '08',
+    title: 'Weekly SMT',
+    subtitle: 'Pencapaian Mingguan vs Target Berjalan, 5 Dept Nol & Kamus Dept',
+    icon: CalendarCheck,
   },
 ];
 
@@ -186,6 +196,13 @@ const EXPORT_SLIDES: ExportSlideMeta[] = [
     subtitle: 'Cluster Pencapaian Target 2025 vs 2026 (Good/Poor) & Perubahan Luasan',
     filePrefix: '07-Departemen-2025-vs-2026',
   },
+  {
+    key: 'weekly_smt',
+    indexLabel: '08',
+    title: 'Weekly SMT',
+    subtitle: 'Penjualan Mingguan SMT (Nett), 5 Dept Belum Terjual & Kamus Departemen',
+    filePrefix: '08-Weekly-SMT',
+  },
 ];
 
 function triggerJpgDownload(dataUrl: string, filename: string) {
@@ -232,6 +249,7 @@ export function DownloadView({ report }: DownloadViewProps) {
     if (key === 'tren_desember_sales') return renderTrenDesemberSalesMovementSlideJpg(report);
     if (key === 'tren_desember_yoy') return renderTrenDesemberYoySlideJpg(report);
     if (key === 'cluster_2025_2026') return renderCluster2025vs2026SlideJpg(report);
+    if (key === 'weekly_smt') return renderWeeklySmtSlideJpg(report);
     return renderTrenDesemberSlideJpg(report);
   };
 
@@ -308,11 +326,46 @@ export function DownloadView({ report }: DownloadViewProps) {
   const smtByDept = report.smtByDept;
   const trenDes = report.trenDesember;
   const cluster2526 = report.cluster2025vs2026;
+  const weeklySmt = report.weeklySmt;
   const isSmtBottom = smtDeptMode === 'bottom';
   const activeFrequentList = smtByDept
     ? isSmtBottom
       ? smtByDept.frequentBottom
       : smtByDept.frequentTop
+    : [];
+
+  const fmtPlainNoRp = (val: number): string => Math.round(val || 0).toLocaleString('id-ID');
+  const fmtSignedNoRp = (val: number): string => {
+    const r = Math.round(val || 0);
+    if (r === 0) return '0';
+    return `${r < 0 ? '-' : '+'}${Math.abs(r).toLocaleString('id-ID')}`;
+  };
+  const fmtSignedPct1 = (val: number): string =>
+    `${val > 0 ? '+' : ''}${(val || 0).toFixed(1).replace('.', ',')}%`;
+
+  const weeklyInsights = weeklySmt?.hasData
+    ? [
+        `Pencapaian Nett ${weeklySmt.totalSmt} SMT pada ${weeklySmt.dateRangeLabel} sebesar ${fmtPlainNoRp(weeklySmt.totalNettSales)} (${formatPercentId(weeklySmt.overallAchievementPct)} dari target ${weeklySmt.monthLabel}), selisih ${fmtSignedNoRp(weeklySmt.overallDiffRp)} (${fmtSignedPct1(weeklySmt.overallDiffPct)}) terhadap standar mingguan ${weeklySmt.standardPct}%.`,
+        weeklySmt.smts[0]
+          ? `Pencapaian tertinggi minggu ini: ${weeklySmt.smts[0].fullName} (${formatPercentId(weeklySmt.smts[0].achievementPct)}, selisih ${fmtSignedNoRp(weeklySmt.smts[0].diffRp)} / ${fmtSignedPct1(weeklySmt.smts[0].diffPct)}), sedangkan terendah: ${weeklySmt.smts[weeklySmt.smts.length - 1].fullName} (${formatPercentId(weeklySmt.smts[weeklySmt.smts.length - 1].achievementPct)}).`
+          : `Data pencapaian SMT mingguan siap ditinjau.`,
+        `5 departemen yang paling banyak belum terjual oleh SMT: ${weeklySmt.top5ZeroDepts
+          .map((d) => `${d.deptCode} (${d.zeroSmtCount}/${d.totalSmtCount} SMT)`)
+          .join(', ')}.`,
+      ]
+    : [];
+
+  const weeklyReviews = weeklySmt?.hasData
+    ? [
+        `Kejar kekurangan kolektif sebesar ${fmtPlainNoRp(Math.abs(Math.min(0, weeklySmt.overallDiffRp)))} melalui pendampingan intensif pada SMT dengan pencapaian di bawah ${(weeklySmt.standardPct / 2).toFixed(0)}%.`,
+        `Fokuskan dorongan display & penawaran aktif pada 5 departemen nol terbanyak (${weeklySmt.top5ZeroDepts.map((d) => d.deptCode).join(', ')}) agar setiap SMT mencatat minimal 1 transaksi per departemen.`,
+        weeklySmt.kamusPairs[0]
+          ? `Perkuat cross-selling Kamus Departemen mengikuti pasangan tersukses minggu ini: ${weeklySmt.kamusPairs
+              .slice(0, 3)
+              .map((p) => `${p.label} (${p.count} trx)`)
+              .join(', ')} dengan member ID konsisten di receipt U47 & 47.`
+          : `Dorong pencatatan member ID yang konsisten pada transaksi U47 & 47 untuk memaksimalkan Kamus Departemen.`,
+      ]
     : [];
 
   const currentInsights =
@@ -326,13 +379,15 @@ export function DownloadView({ report }: DownloadViewProps) {
             ? report.ruparupa.insights
             : activeTab === 'cluster_2025_2026'
               ? cluster2526?.insights || []
-              : activeTab === 'tren_desember'
-                ? trenDesMode === 'yoy_2025_2024'
-                  ? trenDes?.yoyComparison?.conclusions || []
-                  : trenDes?.december2026Insights || []
-                : isSmtBottom
-                  ? smtByDept?.bottomInsights || []
-                  : smtByDept?.topInsights || [];
+              : activeTab === 'weekly_smt'
+                ? weeklyInsights
+                : activeTab === 'tren_desember'
+                  ? trenDesMode === 'yoy_2025_2024'
+                    ? trenDes?.yoyComparison?.conclusions || []
+                    : trenDes?.december2026Insights || []
+                  : isSmtBottom
+                    ? smtByDept?.bottomInsights || []
+                    : smtByDept?.topInsights || [];
 
   const currentReviews =
     activeTab === 'pencapaian'
@@ -345,13 +400,15 @@ export function DownloadView({ report }: DownloadViewProps) {
             ? report.ruparupa.reviews
             : activeTab === 'cluster_2025_2026'
               ? cluster2526?.reviews || []
-              : activeTab === 'tren_desember'
-                ? trenDesMode === 'yoy_2025_2024'
-                  ? trenDes?.yoyComparison?.insights || []
-                  : trenDes?.december2026Actions || []
-                : isSmtBottom
-                  ? smtByDept?.bottomReviews || []
-                  : smtByDept?.topReviews || [];
+              : activeTab === 'weekly_smt'
+                ? weeklyReviews
+                : activeTab === 'tren_desember'
+                  ? trenDesMode === 'yoy_2025_2024'
+                    ? trenDes?.yoyComparison?.insights || []
+                    : trenDes?.december2026Actions || []
+                  : isSmtBottom
+                    ? smtByDept?.bottomReviews || []
+                    : smtByDept?.topReviews || [];
 
   const summaryMetrics: Array<{ label: string; value: string; note: string }> =
     activeTab === 'pencapaian'
@@ -599,32 +656,65 @@ export function DownloadView({ report }: DownloadViewProps) {
                       },
                     ];
                   })()
-                : [
-                    {
-                      label: 'Cakupan Departemen',
-                      value: `${smtByDept?.totalDepts || 0} Departemen`,
-                      note: `${smtByDept?.activeSmtCount || 0} SMT aktif (${smtByDept?.prevMonthLabel || report.prevMonthLabel})`,
-                    },
-                    {
-                      label: 'Paling Sering di 5 Terbawah',
-                      value: smtByDept?.frequentBottom[0]?.name || '-',
-                      note: smtByDept?.frequentBottom[0]
-                        ? `${smtByDept.frequentBottom[0].count}/${smtByDept.totalDepts} Dept (${formatPercentId(smtByDept.frequentBottom[0].sharePct)})`
-                        : '-',
-                    },
-                    {
-                      label: 'Paling Sering di 5 Teratas',
-                      value: smtByDept?.frequentTop[0]?.name || '-',
-                      note: smtByDept?.frequentTop[0]
-                        ? `${smtByDept.frequentTop[0].count}/${smtByDept.totalDepts} Dept (${formatPercentId(smtByDept.frequentTop[0].sharePct)})`
-                        : '-',
-                    },
-                    {
-                      label: isSmtBottom ? 'SMT Berulang ≥5× Terbawah' : 'SMT Berulang ≥5× Teratas',
-                      value: `${activeFrequentList.filter((s) => s.count >= 5).length} SMT`,
-                      note: `Dari ${activeFrequentList.length} SMT yang muncul di daftar`,
-                    },
-                  ];
+                : activeTab === 'weekly_smt'
+                  ? [
+                      {
+                        label: `Nett Sales SMT (${weeklySmt?.dateRangeLabel || '-'})`,
+                        value: weeklySmt ? fmtPlainNoRp(weeklySmt.totalNettSales) : '-',
+                        note: weeklySmt
+                          ? `Target Std ${weeklySmt.standardPct}%: ${fmtPlainNoRp(weeklySmt.totalWeeklyTarget)} (${weeklySmt.totalSmt} SMT)`
+                          : 'Belum ada data WEEKLY',
+                      },
+                      {
+                        label: `Pencapaian vs Target ${weeklySmt?.monthLabel || 'Desember'}`,
+                        value: weeklySmt
+                          ? `${formatPercentId(weeklySmt.overallAchievementPct)} (${fmtSignedPct1(weeklySmt.overallDiffPct)})`
+                          : '-',
+                        note: weeklySmt
+                          ? `Selisih: ${fmtSignedNoRp(weeklySmt.overallDiffRp)} (tanpa satuan Rp)`
+                          : '-',
+                      },
+                      {
+                        label: '5 Dept Terbanyak Belum Terjual',
+                        value: weeklySmt?.top5ZeroDepts.map((d) => d.deptCode).join(', ') || '-',
+                        note: weeklySmt?.top5ZeroDepts[0]
+                          ? `Tertinggi: ${weeklySmt.top5ZeroDepts[0].deptCode} (${weeklySmt.top5ZeroDepts[0].zeroSmtCount}/${weeklySmt.totalSmt} SMT nol)`
+                          : '-',
+                      },
+                      {
+                        label: 'Kamus Departemen (U47 & 47)',
+                        value: weeklySmt ? `${formatNumberId(weeklySmt.totalKamusCount)} Trx` : '-',
+                        note: weeklySmt?.kamusPairs[0]
+                          ? `Tertinggi: ${weeklySmt.kamusPairs[0].label} (${weeklySmt.kamusPairs[0].count} trx)`
+                          : '-',
+                      },
+                    ]
+                  : [
+                      {
+                        label: 'Cakupan Departemen',
+                        value: `${smtByDept?.totalDepts || 0} Departemen`,
+                        note: `${smtByDept?.activeSmtCount || 0} SMT aktif (${smtByDept?.prevMonthLabel || report.prevMonthLabel})`,
+                      },
+                      {
+                        label: 'Paling Sering di 5 Terbawah',
+                        value: smtByDept?.frequentBottom[0]?.name || '-',
+                        note: smtByDept?.frequentBottom[0]
+                          ? `${smtByDept.frequentBottom[0].count}/${smtByDept.totalDepts} Dept (${formatPercentId(smtByDept.frequentBottom[0].sharePct)})`
+                          : '-',
+                      },
+                      {
+                        label: 'Paling Sering di 5 Teratas',
+                        value: smtByDept?.frequentTop[0]?.name || '-',
+                        note: smtByDept?.frequentTop[0]
+                          ? `${smtByDept.frequentTop[0].count}/${smtByDept.totalDepts} Dept (${formatPercentId(smtByDept.frequentTop[0].sharePct)})`
+                          : '-',
+                      },
+                      {
+                        label: isSmtBottom ? 'SMT Berulang ≥5× Terbawah' : 'SMT Berulang ≥5× Teratas',
+                        value: `${activeFrequentList.filter((s) => s.count >= 5).length} SMT`,
+                        note: `Dari ${activeFrequentList.length} SMT yang muncul di daftar`,
+                      },
+                    ];
 
   return (
     <div className="space-y-6">
@@ -835,8 +925,8 @@ export function DownloadView({ report }: DownloadViewProps) {
           )}
         </div>
 
-        {/* Clean 4-Metric Strip Below Preview (hidden on Tab 07 so Slide 07 leads directly into Kesimpulan) */}
-        {activeTab !== 'cluster_2025_2026' && (
+        {/* Clean 4-Metric Strip Below Preview (hidden on Tab 07 & Tab 08) */}
+        {activeTab !== 'cluster_2025_2026' && activeTab !== 'weekly_smt' && (
           <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2 border-t border-white/55">
             {summaryMetrics.map((m) => (
               <div key={m.label} className="space-y-0.5">
@@ -1257,11 +1347,13 @@ export function DownloadView({ report }: DownloadViewProps) {
             <h3 className="text-sm font-bold text-[#1D2B45]">
               {activeTab === 'cluster_2025_2026'
                 ? 'Kesimpulan Departemen 2025 vs 2026'
-                : activeTab === 'tren_desember'
-                  ? trenDesMode === 'yoy_2025_2024'
-                    ? 'Kesimpulan Tren Desember 2025 vs 2024'
-                    : 'Insight Kunci Desember 2025 → 2026'
-                  : 'Ringkasan Insight'}
+                : activeTab === 'weekly_smt'
+                  ? 'Ringkasan Weekly SMT'
+                  : activeTab === 'tren_desember'
+                    ? trenDesMode === 'yoy_2025_2024'
+                      ? 'Kesimpulan Tren Desember 2025 vs 2024'
+                      : 'Insight Kunci Desember 2025 → 2026'
+                    : 'Ringkasan Insight'}
             </h3>
             <ol className="space-y-2 text-[13px] leading-relaxed text-stone-800 list-decimal pl-5">
               {currentInsights.map((line, i) => (
@@ -1273,11 +1365,13 @@ export function DownloadView({ report }: DownloadViewProps) {
             <h3 className="text-sm font-bold text-[#0E8A6D]">
               {activeTab === 'cluster_2025_2026'
                 ? 'Strategi & Tindak Lanjut Cluster'
-                : activeTab === 'tren_desember'
-                  ? trenDesMode === 'yoy_2025_2024'
-                    ? 'Insight & Fokus Strategi Tindak Lanjut'
-                    : 'Strategi yang Harus Dilakukan (Desember 2026)'
-                  : 'Review & Action Plan'}
+                : activeTab === 'weekly_smt'
+                  ? 'Tindak Lanjut Mingguan SMT'
+                  : activeTab === 'tren_desember'
+                    ? trenDesMode === 'yoy_2025_2024'
+                      ? 'Insight & Fokus Strategi Tindak Lanjut'
+                      : 'Strategi yang Harus Dilakukan (Desember 2026)'
+                    : 'Review & Action Plan'}
             </h3>
             <ol className="space-y-2 text-[13px] leading-relaxed text-stone-800 list-decimal pl-5">
               {currentReviews.map((line, i) => (

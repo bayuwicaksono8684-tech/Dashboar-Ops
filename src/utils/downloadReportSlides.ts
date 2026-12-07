@@ -10,7 +10,8 @@ export type DownloadSlideKey =
   | 'tren_desember'
   | 'tren_desember_sales'
   | 'tren_desember_yoy'
-  | 'cluster_2025_2026';
+  | 'cluster_2025_2026'
+  | 'weekly_smt';
 
 const SLIDE_W = 1920;
 const SLIDE_H = 1080;
@@ -3565,6 +3566,387 @@ export async function renderCluster2025vs2026SlideJpg(
     insights: c.insights,
     reviewTitle: 'Strategi & Tindak Lanjut Cluster',
     reviews: c.reviews,
+  });
+
+  return canvas.toDataURL('image/jpeg', 0.94);
+}
+
+// ============================================================================
+// SLIDE 08: WEEKLY SMT — PENJUALAN MINGGUAN, 5 DEPT NOL & KAMUS DEPARTEMEN
+// ============================================================================
+export async function renderWeeklySmtSlideJpg(
+  report: DownloadReportPayload
+): Promise<string> {
+  const w = report.weeklySmt;
+  const stdPct = w?.standardPct || 23;
+
+  const { canvas, ctx } = await createBaseSlideCanvas('Weekly SMT', '');
+
+  if (!w || !w.hasData) {
+    drawCard(ctx, 46, 200, 1828, 720, 20, '#FFFFFF', BORDER_SOFT);
+    ctx.fillStyle = SLATE_MUTED;
+    ctx.font = `700 22px ${FONT_FAMILY}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      'Data sheet WEEKLY belum tersedia. Klik Sinkronisasi Data untuk memuat data mingguan.',
+      SLIDE_W / 2,
+      560
+    );
+    return canvas.toDataURL('image/jpeg', 0.94);
+  }
+
+  // Format Rupiah WITHOUT "Rp" prefix (per user spec: "DALAM RUPIAH TANPA SATUAN RP")
+  const fmtSignedNoRp = (val: number): string => {
+    const rounded = Math.round(val || 0);
+    if (rounded === 0) return '0';
+    const sign = rounded < 0 ? '-' : '+';
+    return `${sign}${Math.abs(rounded).toLocaleString('id-ID')}`;
+  };
+  const fmtPlainNoRp = (val: number): string => Math.round(val || 0).toLocaleString('id-ID');
+
+  // FULL MAIN BODY (y = 176..956, h = 780 — no top KPI cards)
+  const bodyY = 176;
+  const bodyH = 780;
+
+  // LEFT CARD: Weekly SMT Performance Table
+  const leftX = 46;
+  const leftW = 1094;
+  drawCard(ctx, leftX, bodyY, leftW, bodyH, 18, '#FFFFFF', BORDER_SOFT);
+
+  // Column x-positions inside Left Card (tW = 1058)
+  const tX = leftX + 18;
+  const tW = leftW - 36;
+  const colRankX = tX + 20;
+  const colNameX = tX + 48;
+  const colNettX = tX + 488;
+  const colAchvX = tX + 606;
+  const colBarX = tX + 628;
+  const colBarW = 148;
+  const colDiffRpX = tX + 944;
+  const colDiffPctX = tX + tW - 14;
+
+  const thY = bodyY + 14;
+  const thH = 34;
+  drawRoundRect(ctx, tX, thY, tW, thH, 8);
+  ctx.fillStyle = NAVY;
+  ctx.fill();
+
+  const thMid = thY + thH / 2;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `800 11.5px ${FONT_FAMILY}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.fillText('#', colRankX, thMid);
+  ctx.textAlign = 'left';
+  ctx.fillText('NAMA SMT', colNameX, thMid);
+  ctx.textAlign = 'right';
+  ctx.fillText('NETT SALES', colNettX, thMid);
+  ctx.fillText('ACHV %', colAchvX, thMid);
+  ctx.textAlign = 'center';
+  ctx.fillText(`VS STD ${stdPct}%`, colBarX + colBarW / 2, thMid);
+  ctx.textAlign = 'right';
+  ctx.fillText('SELISIH MINUS', colDiffRpX, thMid);
+  ctx.fillText('MINUS %', colDiffPctX, thMid);
+
+  const smtList = w.smts;
+  const rowsTopY = thY + thH + 5;
+  const footerH = 38;
+  const availRowsH = bodyY + bodyH - 14 - footerH - 6 - rowsTopY;
+  const rowPitch = availRowsH / Math.max(1, smtList.length);
+  const rowFont = rowPitch >= 32 ? 13 : 12;
+
+  smtList.forEach((s, idx) => {
+    const ry = rowsTopY + idx * rowPitch;
+    const midY = ry + rowPitch / 2;
+    const isHit = s.achievementPct >= stdPct;
+    const isClose = !isHit && s.achievementPct >= stdPct * 0.7;
+
+    if (idx % 2 === 0) {
+      drawRoundRect(ctx, tX, ry + 1, tW, Math.max(18, rowPitch - 2), 6);
+      ctx.fillStyle = idx < 3 ? '#F0F7FF' : '#F8FAFC';
+      ctx.fill();
+    }
+
+    // Rank badge
+    drawRoundRect(ctx, colRankX - 13, midY - 10.5, 26, 21, 5);
+    ctx.fillStyle = idx < 3 ? ROYAL : '#E2E8F0';
+    ctx.fill();
+    ctx.fillStyle = idx < 3 ? '#FFFFFF' : SLATE_DARK;
+    ctx.font = `800 11px ${FONT_FAMILY}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${s.rank}`, colRankX, midY);
+
+    // Name
+    ctx.textAlign = 'left';
+    ctx.fillStyle = NAVY;
+    ctx.font = `700 ${rowFont}px ${FONT_FAMILY}`;
+    ctx.fillText(truncateText(ctx, s.fullName, 305), colNameX, midY);
+
+    // Nett Sales (plain number without Rp)
+    ctx.textAlign = 'right';
+    ctx.fillStyle = SLATE_DARK;
+    ctx.font = `700 ${rowFont}px ${FONT_FAMILY}`;
+    ctx.fillText(fmtPlainNoRp(s.nettSales), colNettX, midY);
+
+    // Achv %
+    ctx.fillStyle = isHit ? EMERALD : isClose ? ROYAL : CRIMSON;
+    ctx.font = `800 ${rowFont}px ${FONT_FAMILY}`;
+    ctx.fillText(fmtPct(s.achievementPct, 1), colAchvX, midY);
+
+    // Mini progress bar scaled to max(stdPct * 1.15, maxAchv)
+    const barScale = Math.max(stdPct * 1.15, smtList[0]?.achievementPct || stdPct);
+    const barH = 10;
+    const barY = midY - barH / 2;
+    drawRoundRect(ctx, colBarX, barY, colBarW, barH, 5);
+    ctx.fillStyle = '#E2E8F0';
+    ctx.fill();
+
+    const fillW = Math.min(colBarW, Math.max(4, (s.achievementPct / barScale) * colBarW));
+    drawRoundRect(ctx, colBarX, barY, fillW, barH, 5);
+    ctx.fillStyle = isHit ? EMERALD : isClose ? ROYAL_LIGHT : '#EF4444';
+    ctx.fill();
+
+    // Standard % marker line
+    const stdX = colBarX + Math.min(colBarW - 2, (stdPct / barScale) * colBarW);
+    ctx.strokeStyle = NAVY;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(stdX, barY - 3);
+    ctx.lineTo(stdX, barY + barH + 3);
+    ctx.stroke();
+
+    // Selisih Minus (tanpa satuan Rp)
+    ctx.textAlign = 'right';
+    ctx.fillStyle = s.diffRp >= 0 ? EMERALD : CRIMSON;
+    ctx.font = `800 ${rowFont}px ${FONT_FAMILY}`;
+    ctx.fillText(fmtSignedNoRp(s.diffRp), colDiffRpX, midY);
+
+    // Minus %
+    ctx.fillStyle = s.diffPct >= 0 ? EMERALD : CRIMSON;
+    ctx.font = `800 ${rowFont}px ${FONT_FAMILY}`;
+    ctx.fillText(fmtSignedPct(s.diffPct), colDiffPctX, midY);
+  });
+
+  // Total Footer Row inside Left Card
+  const footY = bodyY + bodyH - 14 - footerH;
+  drawRoundRect(ctx, tX, footY, tW, footerH, 8);
+  ctx.fillStyle = '#EEF4FC';
+  ctx.fill();
+  ctx.strokeStyle = '#BFD3EE';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  const footMid = footY + footerH / 2;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = NAVY;
+  ctx.font = `800 13px ${FONT_FAMILY}`;
+  ctx.fillText(`TOTAL TIM (${w.totalSmt} SMT)`, colNameX, footMid);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = NAVY;
+  ctx.font = `800 13px ${FONT_FAMILY}`;
+  ctx.fillText(fmtPlainNoRp(w.totalNettSales), colNettX, footMid);
+
+  ctx.fillStyle = w.overallAchievementPct >= stdPct ? EMERALD : CRIMSON;
+  ctx.fillText(fmtPct(w.overallAchievementPct, 1), colAchvX, footMid);
+
+  ctx.fillStyle = w.overallDiffRp >= 0 ? EMERALD : CRIMSON;
+  ctx.fillText(fmtSignedNoRp(w.overallDiffRp), colDiffRpX, footMid);
+
+  ctx.fillStyle = w.overallDiffPct >= 0 ? EMERALD : CRIMSON;
+  ctx.fillText(fmtSignedPct(w.overallDiffPct), colDiffPctX, footMid);
+
+  // RIGHT COLUMN (x = 1156, w = 718, h = 780)
+  const rightX = 1156;
+  const rightW = 718;
+
+  // RIGHT TOP CARD: 5 Departemen Furniture (+ KELS gabungan) yang SMT Belum Berjualan Sama Sekali (h = 334)
+  const zeroH = 334;
+  drawCard(ctx, rightX, bodyY, rightW, zeroH, 18, '#FFFFFF', BORDER_SOFT);
+
+  drawRoundRect(ctx, rightX + 18, bodyY + 14, rightW - 36, 42, 10);
+  ctx.fillStyle = CRIMSON_SOFT;
+  ctx.fill();
+
+  ctx.fillStyle = '#991B1B';
+  ctx.font = `800 16px ${FONT_FAMILY}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('5 Dept Furniture yang SMT Belum Berjualan Sama Sekali', rightX + 32, bodyY + 35);
+
+  ctx.fillStyle = CRIMSON;
+  ctx.font = `800 11.5px ${FONT_FAMILY}`;
+  ctx.textAlign = 'right';
+  ctx.fillText('Furniture & KELS', rightX + rightW - 30, bodyY + 35);
+
+  const zList = w.top5ZeroDepts.slice(0, 5);
+  const zStartY = bodyY + 66;
+  const zRowH = 51;
+
+  zList.forEach((d, idx) => {
+    const zy = zStartY + idx * zRowH;
+    const zMid = zy + (zRowH - 5) / 2;
+
+    drawRoundRect(ctx, rightX + 18, zy, rightW - 36, zRowH - 5, 10);
+    ctx.fillStyle = idx === 0 ? '#FFF5F5' : idx % 2 === 0 ? '#F8FAFC' : '#FFFFFF';
+    ctx.fill();
+    ctx.strokeStyle = idx === 0 ? '#FECACA' : '#E2E8F0';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Rank + Dept badge (wider to fit KELS cleanly)
+    drawRoundRect(ctx, rightX + 26, zy + 7, 56, zRowH - 19, 8);
+    ctx.fillStyle = idx < 2 ? CRIMSON : NAVY;
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `800 13px ${FONT_FAMILY}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(d.deptCode, rightX + 54, zMid);
+
+    // Dept name (cleanly centered, no SMT names list)
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = NAVY;
+    ctx.font = `800 14.5px ${FONT_FAMILY}`;
+    ctx.fillText(
+      truncateText(ctx, `#${d.rank} ${d.deptName}`, 248),
+      rightX + 92,
+      zMid
+    );
+
+    // Bar
+    const zBarX = rightX + 352;
+    const zBarW = 210;
+    const zBarY = zMid - 6;
+    drawRoundRect(ctx, zBarX, zBarY, zBarW, 12, 6);
+    ctx.fillStyle = '#E2E8F0';
+    ctx.fill();
+    const zFillW = Math.max(6, (d.zeroSmtCount / Math.max(1, d.totalSmtCount)) * zBarW);
+    drawRoundRect(ctx, zBarX, zBarY, zFillW, 12, 6);
+    ctx.fillStyle = idx < 2 ? CRIMSON : AMBER;
+    ctx.fill();
+
+    // Count & %
+    ctx.textAlign = 'right';
+    ctx.fillStyle = idx < 2 ? CRIMSON : NAVY;
+    ctx.font = `800 13.5px ${FONT_FAMILY}`;
+    ctx.fillText(`${d.zeroSmtCount}/${d.totalSmtCount} SMT`, rightX + rightW - 28, zy + 15);
+
+    ctx.fillStyle = SLATE_TEXT;
+    ctx.font = `700 11px ${FONT_FAMILY}`;
+    ctx.fillText(`${fmtPct(d.zeroSharePct, 0)} belum jual`, rightX + rightW - 28, zy + 33);
+  });
+
+  // RIGHT BOTTOM CARD: Kamus Kategori (y = 524, h = 432)
+  const kamusY = bodyY + zeroH + 14;
+  const kamusH = bodyH - zeroH - 14;
+  drawCard(ctx, rightX, kamusY, rightW, kamusH, 18, '#FFFFFF', BORDER_SOFT);
+
+  drawRoundRect(ctx, rightX + 18, kamusY + 14, rightW - 36, 40, 10);
+  ctx.fillStyle = BLUE_SOFT;
+  ctx.fill();
+
+  ctx.fillStyle = NAVY;
+  ctx.font = `800 16.5px ${FONT_FAMILY}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('Kamus Kategori', rightX + 32, kamusY + 34);
+
+  ctx.fillStyle = NAVY;
+  ctx.font = `800 13.5px ${FONT_FAMILY}`;
+  ctx.textAlign = 'right';
+  ctx.fillText(`${fmtNum(w.totalKamusCount)} Trx`, rightX + rightW - 30, kamusY + 34);
+
+  // Table header inside Kamus card
+  const khY = kamusY + 62;
+  ctx.fillStyle = SLATE_MUTED;
+  ctx.font = `800 10.5px ${FONT_FAMILY}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText('PASANGAN KAMUS KATEGORI', rightX + 52, khY + 8);
+  ctx.textAlign = 'center';
+  ctx.fillText('ZONA', rightX + 392, khY + 8);
+  ctx.textAlign = 'right';
+  ctx.fillText('TRX', rightX + 584, khY + 8);
+  ctx.fillText('NETT SALES', rightX + rightW - 24, khY + 8);
+
+  const kPairs = w.kamusPairs.slice(0, 12);
+  const maxKCount = Math.max(1, kPairs[0]?.count || 1);
+  const kStartY = khY + 20;
+  const kAvailH = kamusY + kamusH - 12 - kStartY;
+  const kRowH = kAvailH / Math.max(1, kPairs.length);
+
+  const zonePillColor = (z: 'living' | 'sleeping' | 'dining') => {
+    if (z === 'living') return { bg: '#DBEAFE', fg: '#1D4ED8', short: 'Living' };
+    if (z === 'sleeping') return { bg: '#E0E7FF', fg: '#4338CA', short: 'Sleeping' };
+    return { bg: '#FEF3C7', fg: '#B45309', short: 'Dining' };
+  };
+
+  kPairs.forEach((p, idx) => {
+    const ky = kStartY + idx * kRowH;
+    const kMid = ky + kRowH / 2;
+    const isZero = p.count === 0;
+
+    if (idx % 2 === 0) {
+      drawRoundRect(ctx, rightX + 18, ky + 1, rightW - 36, Math.max(18, kRowH - 2), 6);
+      ctx.fillStyle = idx < 3 && !isZero ? '#F0F7FF' : '#F8FAFC';
+      ctx.fill();
+    }
+
+    // Rank
+    drawRoundRect(ctx, rightX + 24, kMid - 9.5, 24, 19, 5);
+    ctx.fillStyle = idx < 3 && !isZero ? ROYAL : '#E2E8F0';
+    ctx.fill();
+    ctx.fillStyle = idx < 3 && !isZero ? '#FFFFFF' : SLATE_MUTED;
+    ctx.font = `800 10.5px ${FONT_FAMILY}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${p.rank}`, rightX + 36, kMid);
+
+    // Pair label + sublabel
+    ctx.textAlign = 'left';
+    ctx.fillStyle = isZero ? SLATE_MUTED : NAVY;
+    ctx.font = `800 12px ${FONT_FAMILY}`;
+    const pairText = `${p.label}  ·  ${p.sublabel}`;
+    ctx.fillText(truncateText(ctx, pairText, 296), rightX + 54, kMid);
+
+    // Zone pill
+    const zp = zonePillColor(p.zoneId);
+    drawRoundRect(ctx, rightX + 358, kMid - 9.5, 68, 19, 9.5);
+    ctx.fillStyle = zp.bg;
+    ctx.fill();
+    ctx.fillStyle = zp.fg;
+    ctx.font = `800 10px ${FONT_FAMILY}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(zp.short, rightX + 392, kMid);
+
+    // Mini count bar
+    const kbX = rightX + 436;
+    const kbW = 96;
+    drawRoundRect(ctx, kbX, kMid - 4.5, kbW, 9, 4.5);
+    ctx.fillStyle = '#E2E8F0';
+    ctx.fill();
+    if (p.count > 0) {
+      const kFill = Math.max(6, (p.count / maxKCount) * kbW);
+      drawRoundRect(ctx, kbX, kMid - 4.5, kFill, 9, 4.5);
+      ctx.fillStyle = idx < 3 ? ROYAL : ROYAL_LIGHT;
+      ctx.fill();
+    }
+
+    // Trx count
+    ctx.textAlign = 'right';
+    ctx.fillStyle = isZero ? SLATE_MUTED : idx < 3 ? ROYAL : NAVY;
+    ctx.font = `800 12.5px ${FONT_FAMILY}`;
+    ctx.fillText(`${p.count} trx`, rightX + 584, kMid);
+
+    // Nett Sales (plain without Rp)
+    ctx.fillStyle = isZero ? SLATE_MUTED : SLATE_DARK;
+    ctx.font = `700 11.5px ${FONT_FAMILY}`;
+    ctx.fillText(p.nettSales > 0 ? fmtPlainNoRp(p.nettSales) : '-', rightX + rightW - 24, kMid);
   });
 
   return canvas.toDataURL('image/jpeg', 0.94);

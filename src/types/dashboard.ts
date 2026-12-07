@@ -583,6 +583,75 @@ export interface DownloadReportPayload {
   };
   trenDesember?: TrenDesemberPayload;
   cluster2025vs2026?: Cluster2025vs2026Payload;
+  weeklySmt?: WeeklySmtReportPayload;
+}
+
+export interface WeeklySmtRow {
+  rank: number;
+  nik: string;
+  name: string;
+  fullName: string;
+  nettSales: number;
+  monthlyTarget: number;
+  weeklyTarget: number;
+  achievementPct: number;
+  diffRp: number;
+  diffPct: number;
+  qty: number;
+  receipts: number;
+  soldDeptCount: number;
+  zeroDeptCount: number;
+  zeroDeptCodes: string[];
+}
+
+export interface WeeklyZeroDeptRow {
+  rank: number;
+  deptCode: string;
+  deptName: string;
+  category: string;
+  zeroSmtCount: number;
+  totalSmtCount: number;
+  zeroSharePct: number;
+  soldSmtCount: number;
+  storeNettSales: number;
+  zeroSmtNames: string[];
+}
+
+export interface WeeklyKamusPairRow {
+  rank: number;
+  id: string;
+  zoneId: 'living' | 'sleeping' | 'dining';
+  zoneName: string;
+  label: string;
+  sublabel: string;
+  count: number;
+  crossReceiptCount: number;
+  nettSales: number;
+}
+
+export interface WeeklySmtReportPayload {
+  hasData: boolean;
+  monthLabel: string;
+  monthNum: number;
+  year: number;
+  dateRangeLabel: string;
+  standardPct: number;
+  totalSmt: number;
+  achievedStandardCount: number;
+  totalNettSales: number;
+  totalStoreNettSales: number;
+  totalMonthlyTarget: number;
+  totalWeeklyTarget: number;
+  overallAchievementPct: number;
+  overallDiffRp: number;
+  overallDiffPct: number;
+  totalCoreDepts: number;
+  totalKamusCount: number;
+  totalKamusSessions: number;
+  smts: WeeklySmtRow[];
+  top5ZeroDepts: WeeklyZeroDeptRow[];
+  allZeroDepts: WeeklyZeroDeptRow[];
+  kamusPairs: WeeklyKamusPairRow[];
 }
 
 export interface DownloadReportSmtDeptMiniItem {
