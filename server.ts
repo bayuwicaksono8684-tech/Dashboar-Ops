@@ -134,6 +134,73 @@ const DEPT_NAMES: Record<string, string> = {
   STORE: 'Store Total',
 };
 
+// Mapping konsep departemen 2025 (berlaku s/d Maret 2026) -> konsep departemen 2026 (berlaku mulai April 2026)
+const LEGACY_2025_TO_2026_DEPT: Record<string, string> = {
+  A: 'BA',
+  AC: 'BB',
+  K: 'BB',
+  AB: 'BC',
+  C: 'BD',
+  D: 'BE',
+  B: 'BF',
+  J: 'BG',
+  P: 'BH',
+  F: 'BI',
+  AK: 'BJ',
+  N: 'BK',
+  M: 'BL',
+  AO: 'BM',
+  AP: 'BN',
+  O: 'BN',
+  I: 'BO',
+  AR: 'BP',
+  E: 'BP',
+  AE: 'BQ',
+  AD: 'BR',
+  H: 'BR',
+  L: 'DA',
+  AS: 'FA',
+};
+
+const STORE_SQM_2025_DEFAULT = 6825.37;
+const STORE_SQM_2026_DEFAULT = 2801.18;
+
+const DEPT_CONCEPT_2025_DEFAULT: Record<
+  string,
+  { oldCodeLabel: string; oldDeptName: string; sqm2025: number; sqm2026: number }
+> = {
+  BA: { oldCodeLabel: 'A', oldDeptName: 'Living Upholstered', sqm2025: 675.91, sqm2026: 222.35 },
+  BB: { oldCodeLabel: 'AC+K', oldDeptName: 'Living Non-Upholstered & Kept Concept', sqm2025: 267.61, sqm2026: 137.25 },
+  BC: { oldCodeLabel: 'AB', oldDeptName: 'Home Classic', sqm2025: 242.80, sqm2026: 84.02 },
+  BD: { oldCodeLabel: 'C', oldDeptName: 'Dining', sqm2025: 255.03, sqm2026: 121.50 },
+  BE: { oldCodeLabel: 'D', oldDeptName: 'Kitchen & Washbasin', sqm2025: 106.05, sqm2026: 50.00 },
+  BF: { oldCodeLabel: 'B', oldDeptName: 'Bedroom', sqm2025: 369.88, sqm2026: 164.32 },
+  BG: { oldCodeLabel: 'J', oldDeptName: 'Mattress', sqm2025: 179.57, sqm2026: 91.18 },
+  BH: { oldCodeLabel: 'P', oldDeptName: 'Bathroom', sqm2025: 15.64, sqm2026: 17.77 },
+  BI: { oldCodeLabel: 'F', oldDeptName: 'Kids & Baby', sqm2025: 217.94, sqm2026: 120.51 },
+  BJ: { oldCodeLabel: 'AK', oldDeptName: 'Textile Bedding', sqm2025: 166.12, sqm2026: 91.52 },
+  BK: { oldCodeLabel: 'N', oldDeptName: 'Home Decore', sqm2025: 173.34, sqm2026: 117.69 },
+  BL: { oldCodeLabel: 'M', oldDeptName: 'Home Textile', sqm2025: 173.05, sqm2026: 119.47 },
+  BM: { oldCodeLabel: 'AO', oldDeptName: 'Home Organizer', sqm2025: 154.75, sqm2026: 90.55 },
+  BN: { oldCodeLabel: 'AP+O', oldDeptName: 'Home Kitchen & Home Ware', sqm2025: 227.34, sqm2026: 84.66 },
+  BO: { oldCodeLabel: 'I', oldDeptName: 'Lighting', sqm2025: 27.38, sqm2026: 21.12 },
+  BP: { oldCodeLabel: 'AR+E', oldDeptName: 'Metal Office & Office', sqm2025: 320.38, sqm2026: 162.21 },
+  BQ: { oldCodeLabel: 'AE', oldDeptName: 'Office Seating', sqm2025: 218.21, sqm2026: 29.54 },
+  BR: { oldCodeLabel: 'AD+H', oldDeptName: 'Banquet & Comm Chair Table', sqm2025: 192.24, sqm2026: 90.91 },
+  DA: { oldCodeLabel: 'L', oldDeptName: 'Beauty Commercial', sqm2025: 27.38, sqm2026: 41.17 },
+  DB: { oldCodeLabel: 'L', oldDeptName: 'Beauty Commercial', sqm2025: 27.38, sqm2026: 41.17 },
+  DC: { oldCodeLabel: 'L', oldDeptName: 'Beauty Commercial', sqm2025: 27.38, sqm2026: 41.17 },
+  DD: { oldCodeLabel: 'L', oldDeptName: 'Beauty Commercial', sqm2025: 27.38, sqm2026: 41.17 },
+  FA: { oldCodeLabel: 'AS', oldDeptName: 'Fashion', sqm2025: 0, sqm2026: 0 },
+  AJ: { oldCodeLabel: 'AJ', oldDeptName: 'Service', sqm2025: 0, sqm2026: 0 },
+};
+
+function normalizeDeptCode2026(raw: string): string {
+  const clean = (raw || '').trim().toUpperCase();
+  if (!clean) return '';
+  return LEGACY_2025_TO_2026_DEPT[clean] || clean;
+}
+
 const KAMUS_ZONES: Array<{
   id: 'living' | 'dining' | 'sleeping' | 'commercial';
   name: string;
@@ -212,11 +279,22 @@ interface SmtTargetRecord {
   ytdTarget: number;
 }
 
+interface JanMar2026ArticleRecord {
+  month: number; // 1..3
+  oldCode: string;
+  dept: string; // normalized 2026 dept code
+  articleCode: string;
+  articleName: string;
+  qty: number;
+  netSales: number;
+}
+
 interface SheetState {
   targets: DepartmentTarget[];
   storeTargetRow: DepartmentTarget | null;
   smtTargets: SmtTargetRecord[];
   sheetSales: SaleTransaction[];
+  janMar2026ArticleSales: JanMar2026ArticleRecord[];
   currentMonthSales: CurrentMonthSaleRecord[];
   currentMonthHeader: string;
   categories: CategoryItem[];
@@ -238,6 +316,7 @@ const state: SheetState = {
   storeTargetRow: null,
   smtTargets: [],
   sheetSales: [],
+  janMar2026ArticleSales: [],
   currentMonthSales: [],
   currentMonthHeader: '',
   categories: [],
@@ -423,7 +502,7 @@ function extractDeptCode(raw: string): string {
   const clean = (raw || '').trim();
   if (!clean) return '';
   const code = clean.split(/[\s·-]+/)[0].toUpperCase();
-  return code;
+  return normalizeDeptCode2026(code);
 }
 
 function parseSaleDateAndMonth(transdate: string, receiveNo: string): { month: number; year: number; formatted: string } {
@@ -713,7 +792,7 @@ function parseWeeklySheetRows(
     const grossAmount = parseUsOrIdNumber(row[4]);
     const dateRaw = (row[5] || '').trim();
     const receiveNo = (row[6] || '').trim();
-    const dept = (row[7] || '').trim().toUpperCase();
+    const dept = normalizeDeptCode2026(row[7] || '');
     const cardId = (row[8] || '').trim().toUpperCase();
 
     if (!dept && !articleRaw && grossAmount === 0) continue;
@@ -2060,19 +2139,50 @@ function parseMigrasiAndCluster2025vs2026(
     }
   }
 
-  // 2. Apply updated SQM & Category from MIGRASI DAN LUASAN onto TARGET 2026 rows & Store total!
+  // 2. Apply updated SQM (2025 & 2026), oldCodeLabel, oldDeptName & Category from MIGRASI DAN LUASAN onto TARGET 2026 rows & Store total!
+  const oldConceptByNewCode = new Map<
+    string,
+    { oldCodeLabel: string; oldDeptName: string; sqm2025: number; sqm2026: number }
+  >();
+  for (const g of groups.values()) {
+    const oldCodesArr = Array.from(g.oldCodes.keys());
+    const oldNamesArr = Array.from(g.oldCodes.values()).map((x) => x.name);
+    let sqm25 = 0;
+    for (const info of g.oldCodes.values()) {
+      sqm25 += info.sqm;
+    }
+    for (const nc of g.newCodes) {
+      oldConceptByNewCode.set(nc, {
+        oldCodeLabel: oldCodesArr.join('+'),
+        oldDeptName: oldNamesArr.join(' & '),
+        sqm2025: Number(sqm25.toFixed(2)),
+        sqm2026: Number(g.newSqm.toFixed(2)),
+      });
+    }
+  }
+
   for (const t of targets) {
     const updatedSqm = newDeptSqmMap.get(t.deptCode);
     if (updatedSqm && updatedSqm > 0) {
       t.areaSqm = updatedSqm;
+    }
+    const concept25 =
+      oldConceptByNewCode.get(t.deptCode) || DEPT_CONCEPT_2025_DEFAULT[t.deptCode];
+    if (concept25) {
+      t.oldCodeLabel = concept25.oldCodeLabel;
+      t.oldDeptName = concept25.oldDeptName;
+      if (t.deptCode === 'DA' || (t.areaSqm > 0 && concept25.sqm2025 > 0)) {
+        t.areaSqm2025 = concept25.sqm2025;
+      }
     }
     const updatedCat = newDeptCatMap.get(t.deptCode);
     if (updatedCat) {
       t.category = updatedCat;
     }
   }
-  if (storeRow && storeSqm2026 > 0) {
-    storeRow.areaSqm = storeSqm2026;
+  if (storeRow) {
+    if (storeSqm2026 > 0) storeRow.areaSqm = storeSqm2026;
+    if (storeSqm2025 > 0) storeRow.areaSqm2025 = storeSqm2025;
   }
 
   // 3. Parse 2025 MINUS DES (Januari - November 2025 Nett, excludes Dept X) — both YTD and per month
@@ -2132,26 +2242,69 @@ function parseMigrasiAndCluster2025vs2026(
   const months2025Set = new Set<number>();
   let totalStoreSales2025 = 0;
 
+  // Also detect right-side Jan–Mar 2026 table in sheet 2025 MINUS DES (Cols I–O: BULAN TAHUN, CODE, NAMA DEPARTEMEN, ARTICLE, DESCRIPTION, QTY, VALUE NETT)
+  const s25Header = sales2025Rows[0] || [];
+  let rightBulanCol = -1;
+  let rightCodeCol = -1;
+  let rightValCol = -1;
+  for (let c = 7; c < s25Header.length; c++) {
+    const h = (s25Header[c] || '').trim().toUpperCase();
+    if (!h) continue;
+    if (rightBulanCol < 0 && h.includes('BULAN')) rightBulanCol = c;
+    else if (rightCodeCol < 0 && (h === 'CODE' || h === 'KODE')) rightCodeCol = c;
+    else if (rightValCol < 0 && (h.includes('VALUE') || h.includes('NETT'))) rightValCol = c;
+  }
+  if (rightBulanCol < 0 && s25Header.length >= 15) {
+    rightBulanCol = 8;
+    rightCodeCol = 9;
+    rightValCol = 14;
+  }
+
+  const sales2026JanMarByMonthOldCode = new Map<number, Map<string, number>>();
+  const storeSales2026JanMarByMonth = new Map<number, number>();
+
   for (let r = 1; r < sales2025Rows.length; r++) {
     const row = sales2025Rows[r];
-    if (!row || row.length < 7) continue;
-    const bulanRaw = (row[0] || '').trim();
-    const mNum = parseMonthNum(bulanRaw);
-    const code = (row[1] || '').trim().toUpperCase();
-    if (!code || code === 'X' || code === 'CODE') continue;
-    const val = parseUsOrIdNumber(row[6]);
-    if (mNum >= 1 && mNum <= 12) {
-      months2025Set.add(mNum);
-      let mMap = sales2025ByMonthOldCode.get(mNum);
-      if (!mMap) {
-        mMap = new Map<string, number>();
-        sales2025ByMonthOldCode.set(mNum, mMap);
+    if (!row) continue;
+
+    // Left table (Cols A..G): 2025 Jan–Nov Nett
+    if (row.length >= 7) {
+      const bulanRaw = (row[0] || '').trim();
+      const mNum = parseMonthNum(bulanRaw);
+      const code = (row[1] || '').trim().toUpperCase();
+      if (code && code !== 'X' && code !== 'CODE') {
+        const val = parseUsOrIdNumber(row[6]);
+        if (mNum >= 1 && mNum <= 12) {
+          months2025Set.add(mNum);
+          let mMap = sales2025ByMonthOldCode.get(mNum);
+          if (!mMap) {
+            mMap = new Map<string, number>();
+            sales2025ByMonthOldCode.set(mNum, mMap);
+          }
+          mMap.set(code, (mMap.get(code) || 0) + val);
+          storeSales2025ByMonth.set(mNum, (storeSales2025ByMonth.get(mNum) || 0) + val);
+        }
+        sales2025ByOldCode.set(code, (sales2025ByOldCode.get(code) || 0) + val);
+        totalStoreSales2025 += val;
       }
-      mMap.set(code, (mMap.get(code) || 0) + val);
-      storeSales2025ByMonth.set(mNum, (storeSales2025ByMonth.get(mNum) || 0) + val);
     }
-    sales2025ByOldCode.set(code, (sales2025ByOldCode.get(code) || 0) + val);
-    totalStoreSales2025 += val;
+
+    // Right table (Cols I..O): 2026 Jan–Mar Nett in Konsep 2025 codes
+    if (rightBulanCol >= 0 && rightCodeCol >= 0 && rightValCol >= 0 && row.length > rightValCol) {
+      const bulan26Raw = (row[rightBulanCol] || '').trim();
+      const mNum26 = parseMonthNum(bulan26Raw);
+      const code26 = (row[rightCodeCol] || '').trim().toUpperCase();
+      if (mNum26 >= 1 && mNum26 <= 3 && code26 && code26 !== 'X' && code26 !== 'CODE') {
+        const val26 = parseUsOrIdNumber(row[rightValCol]);
+        let mMap26 = sales2026JanMarByMonthOldCode.get(mNum26);
+        if (!mMap26) {
+          mMap26 = new Map<string, number>();
+          sales2026JanMarByMonthOldCode.set(mNum26, mMap26);
+        }
+        mMap26.set(code26, (mMap26.get(code26) || 0) + val26);
+        storeSales2026JanMarByMonth.set(mNum26, (storeSales2026JanMarByMonth.get(mNum26) || 0) + val26);
+      }
+    }
   }
 
   // 3b. Parse Target Departemen 2025 block inside TARGET 2026 CSV (monthly Jan..Des + YTD)
@@ -2175,13 +2328,24 @@ function parseMigrasiAndCluster2025vs2026(
     }
   }
 
-  // Determine 2026 YTD months count from TARGET 2026 (matches Jan-Nov = 11 months)
-  const activeMonths2026 = storeRow
+  // Determine 2026 YTD months count from TARGET 2026 (dynamically updates when new months have netSales > 0)
+  const activeMonthsWithSales2026 = storeRow
+    ? Object.entries(storeRow.monthly)
+        .filter(([, m]) => (m.netSales || 0) > 0)
+        .map(([k]) => Number(k))
+    : [];
+  const activeMonthsAny2026 = storeRow
     ? Object.entries(storeRow.monthly)
         .filter(([, m]) => (m.netSales || 0) > 0 || (m.target || 0) > 0)
         .map(([k]) => Number(k))
     : [];
-  const monthsCount = Math.max(1, Math.min(11, activeMonths2026.length || months2025Set.size || 11));
+  const detectedMaxMonth2026 =
+    activeMonthsWithSales2026.length > 0
+      ? Math.max(...activeMonthsWithSales2026)
+      : activeMonthsAny2026.length || months2025Set.size || 11;
+  const monthsCount = Math.max(1, Math.min(12, detectedMaxMonth2026));
+  const ytdRangeShort =
+    monthsCount <= 1 ? 'Jan' : `Jan–${MONTH_SHORT_NAMES[monthsCount] || `B${monthsCount}`}`;
 
   if (t25HeaderRowIdx >= 0) {
     const hRow = targetCsvRows[t25HeaderRowIdx] || [];
@@ -2219,10 +2383,82 @@ function parseMigrasiAndCluster2025vs2026(
     }
   }
 
-  // Index 2026 YTD Net Sales & Target per new department code
+  // Index 2026 Net Sales & Target per new department code
   const targetByNewCode = new Map<string, DepartmentTarget>();
   for (const t of targets) {
     targetByNewCode.set(t.deptCode, t);
+  }
+
+  // 3c. Override Jan–Mar 2026 Net Sales on TARGET 2026 rows & Store total using sheet 2025 MINUS DES (Cols I–O)
+  // Targets remain strictly from TARGET 2026; Apr–Des 2026 Net Sales remain strictly from TARGET 2026.
+  if (sales2026JanMarByMonthOldCode.size > 0) {
+    const distributeAcrossCodes = (m: number, totalVal: number, codes: string[]) => {
+      const present = codes
+        .map((c) => targetByNewCode.get(c))
+        .filter((x): x is DepartmentTarget => Boolean(x));
+      if (present.length === 0) return;
+      if (present.length === 1) {
+        if (!present[0].monthly[m]) present[0].monthly[m] = { netSales: 0, target: 0 };
+        present[0].monthly[m].netSales = Math.round(totalVal);
+        return;
+      }
+      const origSum = present.reduce((s, t) => s + Math.max(0, t.monthly[m]?.netSales || 0), 0);
+      let remaining = Math.round(totalVal);
+      present.forEach((t, idx) => {
+        if (!t.monthly[m]) t.monthly[m] = { netSales: 0, target: 0 };
+        if (idx === present.length - 1) {
+          t.monthly[m].netSales = remaining;
+        } else if (origSum > 0) {
+          const share = Math.round((Math.max(0, t.monthly[m].netSales || 0) / origSum) * totalVal);
+          t.monthly[m].netSales = share;
+          remaining -= share;
+        } else {
+          const share = idx === 0 ? remaining : 0;
+          t.monthly[m].netSales = share;
+          remaining -= share;
+        }
+      });
+    };
+
+    for (const m of [1, 2, 3]) {
+      const mMap26 = sales2026JanMarByMonthOldCode.get(m);
+      if (!mMap26 || mMap26.size === 0) continue;
+
+      for (const g of groups.values()) {
+        let gVal = 0;
+        for (const oc of g.oldCodes.keys()) {
+          gVal += mMap26.get(oc) || 0;
+        }
+        distributeAcrossCodes(m, gVal, g.newCodes);
+      }
+
+      // Non-migrated codes (AJ Service, AL Special Transaction, AS Fashion -> FA+FB)
+      if (mMap26.has('AJ')) distributeAcrossCodes(m, mMap26.get('AJ') || 0, ['AJ']);
+      if (mMap26.has('AL')) distributeAcrossCodes(m, mMap26.get('AL') || 0, ['AL']);
+      if (mMap26.has('AS')) distributeAcrossCodes(m, mMap26.get('AS') || 0, ['FA', 'FB']);
+
+      const stVal26 = storeSales2026JanMarByMonth.get(m);
+      if (storeRow && typeof stVal26 === 'number' && stVal26 > 0) {
+        if (!storeRow.monthly[m]) storeRow.monthly[m] = { netSales: 0, target: 0 };
+        storeRow.monthly[m].netSales = Math.round(stVal26);
+      }
+    }
+
+    // Recalculate YTD Net Sales across months 1..monthsCount so YTD is 100% consistent
+    for (const t of targets) {
+      let sumYtd = 0;
+      for (let m = 1; m <= monthsCount; m++) {
+        sumYtd += t.monthly[m]?.netSales || 0;
+      }
+      t.ytdNetSales = Math.round(sumYtd);
+    }
+    if (storeRow) {
+      let sumStoreYtd = 0;
+      for (let m = 1; m <= monthsCount; m++) {
+        sumStoreYtd += storeRow.monthly[m]?.netSales || 0;
+      }
+      storeRow.ytdNetSales = Math.round(sumStoreYtd);
+    }
   }
 
   // 4. Build migrated department comparison & 4-cluster assignment (2025 Ach% vs 2026 Ach%, benchmark >= 100%)
@@ -2254,16 +2490,24 @@ function parseMigrasiAndCluster2025vs2026(
 
     let sales2026 = 0;
     let target2026 = 0;
-    for (const nc of g.newCodes) {
-      const t = targetByNewCode.get(nc);
-      if (t) {
-        sales2026 += t.ytdNetSales || 0;
-        target2026 += t.ytdTarget || 0;
+    for (let m = 1; m <= monthsCount; m++) {
+      const mMap26 = m <= 3 ? sales2026JanMarByMonthOldCode.get(m) : undefined;
+      if (mMap26 && mMap26.size > 0) {
+        for (const oc of g.oldCodes.keys()) {
+          sales2026 += mMap26.get(oc) || 0;
+        }
+      } else {
+        for (const nc of g.newCodes) {
+          sales2026 += targetByNewCode.get(nc)?.monthly[m]?.netSales || 0;
+        }
+      }
+      for (const nc of g.newCodes) {
+        target2026 += targetByNewCode.get(nc)?.monthly[m]?.target || 0;
       }
     }
 
     const sqm2026 = g.newSqm;
-    const sqmDiff = Number((sqm2026 - sqm2025).toFixed(2));
+    const sqmDiff = Number((sqm26Round(sqm2026) - sqm26Round(sqm2025)).toFixed(2));
     const sqmChangePct = sqm2025 > 0 ? ((sqm2026 - sqm2025) / sqm2025) * 100 : 0;
     const ach2025Pct = target2025 > 0 ? (sales2025 / target2025) * 100 : 0;
     const ach2026Pct = target2026 > 0 ? (sales2026 / target2026) * 100 : 0;
@@ -2309,6 +2553,10 @@ function parseMigrasiAndCluster2025vs2026(
       cluster,
       clusterLabel: CLUSTER_LABELS[cluster],
     });
+  }
+
+  function sqm26Round(v: number): number {
+    return Number((v || 0).toFixed(2));
   }
 
   // Sort by Cluster priority (GOOD-GOOD -> GOOD-POOR -> POOR-GOOD -> POOR-POOR), then by 2026 Ach% desc, then 2025 Ach% desc
@@ -2397,10 +2645,10 @@ function parseMigrasiAndCluster2025vs2026(
 
   const insights: string[] = hasData
     ? [
-        `Pergeseran Pencapaian Store: Pada Jan–Nov 2025 store mencapai ${fmtPct(storeAch2025Pct)} (${fmtRp(storeSales2025)} vs target ${fmtRp(storeTarget2025)}), sedangkan Jan–Nov 2026 berada di ${fmtPct(storeAch2026Pct)} (${fmtRp(storeSales2026)} vs target ${fmtRp(storeTarget2026)}) dengan penyusutan luasan ${fmtPct(storeSqmChangePct)}.`,
+        `Pergeseran Pencapaian Store: Pada ${ytdRangeShort} 2025 store mencapai ${fmtPct(storeAch2025Pct)} (${fmtRp(storeSales2025)} vs target ${fmtRp(storeTarget2025)}), sedangkan ${ytdRangeShort} 2026 berada di ${fmtPct(storeAch2026Pct)} (${fmtRp(storeSales2026)} vs target ${fmtRp(storeTarget2026)}) dengan konsep 2025 di Jan–Mar (${storeSqm2025.toLocaleString('id-ID')} m²) dan konsep 2026 mulai April (${storeSqm2026.toLocaleString('id-ID')} m², ${fmtPct(storeSqmChangePct)}).`,
         `Cluster GOOD–POOR (${gpList.length} Dept): ${gpList.length > 0 ? `${gpList.map((d) => d.deptName).slice(0, 4).join(', ')}${gpList.length > 4 ? `, dan ${gpList.length - 4} dept lainnya` : ''} sebelumnya achieve di 2025 namun tertahan di 2026` : 'Nihil'}${sharpestDropGp.length > 0 ? `, penurunan terdalam di ${sharpestDropGp.map((d) => `${d.deptName} (${fmtPct(d.ach2025Pct)} → ${fmtPct(d.ach2026Pct)})`).join(' & ')}` : ''}.`,
         `Cluster POOR–POOR (${ppList.length} Dept) & Kandidat Terdekat 100%: Belum ada dept di GOOD–GOOD (${ggList.length}) maupun POOR–GOOD (${pgList.length}), namun ${closestTo100In2026.map((d) => `${d.deptName} (${fmtPct(d.ach2026Pct)})`).join(', ')} paling dekat menembus 100% di 2026.`,
-        `Dampak Perubahan Luasan: Sebanyak ${deptRows.filter((d) => d.sqmDiff < 0).length} dari ${deptRows.length} departemen mengalami pengurangan luasan (terbesar BQ Office Seating -86,5% & BA Sofa & Chair -67,1%), sementara hanya ${expandedAreaDepts.map((d) => `${d.deptName} (+${fmtPct(d.sqmChangePct)})`).join(' & ') || 'nihil'} yang bertambah luas.`,
+        `Dampak Perubahan Luasan (Mulai April 2026): Sebanyak ${deptRows.filter((d) => d.sqmDiff < 0).length} dari ${deptRows.length} departemen mengalami pengurangan luasan (terbesar BQ Office Seating -86,5% & BA Sofa & Chair -67,1%), sementara hanya ${expandedAreaDepts.map((d) => `${d.deptName} (+${fmtPct(d.sqmChangePct)})`).join(' & ') || 'nihil'} yang bertambah luas.`,
       ]
     : [];
 
@@ -2413,7 +2661,11 @@ function parseMigrasiAndCluster2025vs2026(
       ]
     : [];
 
-  // 5. Build period snapshots (YTD + Months 1..monthsCount) with SQM productivity
+  // 5. Build period snapshots (YTD, Jan–Mar Konsep 2025, Apr–Nov Konsep 2026, + Months 1..monthsCount)
+  // Rules:
+  // - Months 1..3 (Jan–Mar 2026) still use Konsep 2025 (old dept codes/names and 2025 SQM = LUASAN SEBELUM / Store 6.825,37 m²)
+  // - Months 4..12 (Apr–Des 2026) use Konsep 2026 (new dept codes/names and 2026 SQM = LUASAN SESUDAH / Store 2.801,18 m²)
+  // - YTD (1..monthsCount) computes 2026 monthly SQM productivity per month using that month's active concept SQM, then averages across monthsCount
   const classifyCluster = (a25: number, a26: number): Cluster2025vs2026Code =>
     a25 >= 100 && a26 >= 100
       ? 'HIJAU'
@@ -2427,51 +2679,66 @@ function parseMigrasiAndCluster2025vs2026(
     key: string,
     label: string,
     shortLabel: string,
-    monthNum: number | null
+    monthsList: number[]
   ): Cluster2025vs2026PeriodSnapshot => {
-    const isYtd = monthNum === null;
-    const divisor = isYtd ? monthsCount : 1;
+    const divisor = Math.max(1, monthsList.length);
+    const isAllPreMigration2026 = monthsList.every((m) => m >= 1 && m <= 3);
 
     const pDepts: Cluster2025vs2026PeriodDeptRow[] = [];
     for (const g of groups.values()) {
+      const oldCodesArr = Array.from(g.oldCodes.keys());
+      const oldNamesArr = Array.from(g.oldCodes.values()).map((x) => x.name);
       let s25 = 0;
       let t25 = 0;
       let sqm25 = 0;
       for (const [oc, info] of g.oldCodes.entries()) {
         sqm25 += info.sqm;
-        if (isYtd) {
-          s25 += sales2025ByOldCode.get(oc) || 0;
-          t25 += target2025JanNovByOldCode.get(oc) || 0;
-        } else {
-          s25 += sales2025ByMonthOldCode.get(monthNum)?.get(oc) || 0;
-          t25 += target2025ByMonthOldCode.get(monthNum)?.get(oc) || 0;
+        for (const m of monthsList) {
+          s25 += sales2025ByMonthOldCode.get(m)?.get(oc) || 0;
+          t25 += target2025ByMonthOldCode.get(m)?.get(oc) || 0;
         }
       }
 
       let s26 = 0;
       let t26 = 0;
-      for (const nc of g.newCodes) {
-        const t = targetByNewCode.get(nc);
-        if (!t) continue;
-        if (isYtd) {
-          s26 += t.ytdNetSales || 0;
-          t26 += t.ytdTarget || 0;
+      let sumMonthlyProd26 = 0;
+      for (const m of monthsList) {
+        let mSales26 = 0;
+        let mTarget26 = 0;
+        const mMap26 = m <= 3 ? sales2026JanMarByMonthOldCode.get(m) : undefined;
+        if (mMap26 && mMap26.size > 0) {
+          for (const oc of g.oldCodes.keys()) {
+            mSales26 += mMap26.get(oc) || 0;
+          }
+          for (const nc of g.newCodes) {
+            mTarget26 += targetByNewCode.get(nc)?.monthly[m]?.target || 0;
+          }
         } else {
-          s26 += t.monthly[monthNum]?.netSales || 0;
-          t26 += t.monthly[monthNum]?.target || 0;
+          for (const nc of g.newCodes) {
+            const t = targetByNewCode.get(nc);
+            if (!t) continue;
+            mSales26 += t.monthly[m]?.netSales || 0;
+            mTarget26 += t.monthly[m]?.target || 0;
+          }
+        }
+        s26 += mSales26;
+        t26 += mTarget26;
+        // Jan–Mar 2026 uses Konsep 2025 SQM (sqm25); Apr–Des 2026 uses Konsep 2026 SQM (g.newSqm)
+        const mSqm26 = m <= 3 ? sqm25 : g.newSqm;
+        if (mSqm26 > 0) {
+          sumMonthlyProd26 += mSales26 / mSqm26;
         }
       }
 
-      const sqm26 = g.newSqm;
-      const sqmD = Number((sqm26 - sqm25).toFixed(2));
-      const sqmChg = sqm25 > 0 ? ((sqm26 - sqm25) / sqm25) * 100 : 0;
+      const displaySqm26 = isAllPreMigration2026 ? sqm25 : g.newSqm;
+      const sqmD = Number((displaySqm26 - sqm25).toFixed(2));
+      const sqmChg = sqm25 > 0 ? ((displaySqm26 - sqm25) / sqm25) * 100 : 0;
       const a25 = t25 > 0 ? (s25 / t25) * 100 : 0;
       const a26 = t26 > 0 ? (s26 / t26) * 100 : 0;
       const prod25 = sqm25 > 0 ? s25 / divisor / sqm25 : 0;
-      const prod26 = sqm26 > 0 ? s26 / divisor / sqm26 : 0;
+      const prod26 = sumMonthlyProd26 / divisor;
       const prodChg = prod25 > 0 ? ((prod26 - prod25) / prod25) * 100 : 0;
       const cl = classifyCluster(a25, a26);
-      const oldCodesArr = Array.from(g.oldCodes.keys());
       const catStr =
         g.categories.size === 1
           ? Array.from(g.categories)[0]
@@ -2479,13 +2746,20 @@ function parseMigrasiAndCluster2025vs2026(
             ? 'FURN & AKS'
             : 'FURNITURE';
 
+      const displayGroupKey = isAllPreMigration2026
+        ? `${oldCodesArr.join('+')} (${g.groupKey})`
+        : g.groupKey;
+      const displayDeptName = isAllPreMigration2026
+        ? oldNamesArr.join(' & ')
+        : g.deptName;
+
       pDepts.push({
-        groupKey: g.groupKey,
-        deptName: g.deptName,
+        groupKey: displayGroupKey,
+        deptName: displayDeptName,
         migrationLabel: `${oldCodesArr.join('+')} → ${g.groupKey}`,
         category: catStr,
         sqm2025: Number(sqm25.toFixed(2)),
-        sqm2026: Number(sqm26.toFixed(2)),
+        sqm2026: Number(displaySqm26.toFixed(2)),
         sqmDiff: sqmD,
         sqmChangePct: sqmChg,
         sales2025: Math.round(s25),
@@ -2504,28 +2778,48 @@ function parseMigrasiAndCluster2025vs2026(
 
     pDepts.sort((a, b) => b.ach2026Pct - a.ach2026Pct || b.ach2025Pct - a.ach2025Pct);
 
-    const stS25 = Math.round(isYtd ? totalStoreSales2025 : storeSales2025ByMonth.get(monthNum) || 0);
-    const stT25 = Math.round(
-      isYtd ? totalStoreTarget2025JanNov : storeTarget2025ByMonth.get(monthNum) || 0
-    );
+    let rawStS25 = 0;
+    let rawStT25 = 0;
+    let rawStS26 = 0;
+    let rawStT26 = 0;
+    let sumStoreMonthlyProd26 = 0;
+
+    for (const m of monthsList) {
+      rawStS25 += storeSales2025ByMonth.get(m) || 0;
+      rawStT25 += storeTarget2025ByMonth.get(m) || 0;
+      const mStoreSales26FromSheet25 = m <= 3 ? storeSales2026JanMarByMonth.get(m) : undefined;
+      const mStoreSales26 =
+        typeof mStoreSales26FromSheet25 === 'number' && mStoreSales26FromSheet25 > 0
+          ? mStoreSales26FromSheet25
+          : storeRow?.monthly[m]?.netSales ||
+            targets.reduce((s, t) => s + (t.monthly[m]?.netSales || 0), 0);
+      const mStoreTarget26 =
+        storeRow?.monthly[m]?.target ||
+        targets.reduce((s, t) => s + (t.monthly[m]?.target || 0), 0);
+      rawStS26 += mStoreSales26;
+      rawStT26 += mStoreTarget26;
+
+      const mStoreSqm26 = m <= 3 ? storeSqm2025 : storeSqm2026;
+      if (mStoreSqm26 > 0) {
+        sumStoreMonthlyProd26 += mStoreSales26 / mStoreSqm26;
+      }
+    }
+
+    const stS25 = Math.round(rawStS25);
+    const stT25 = Math.round(rawStT25);
     const stA25 = stT25 > 0 ? (stS25 / stT25) * 100 : 0;
 
-    const stS26 = Math.round(
-      isYtd
-        ? storeRow?.ytdNetSales || targets.reduce((s, t) => s + (t.ytdNetSales || 0), 0)
-        : storeRow?.monthly[monthNum]?.netSales ||
-            targets.reduce((s, t) => s + (t.monthly[monthNum]?.netSales || 0), 0)
-    );
-    const stT26 = Math.round(
-      isYtd
-        ? storeRow?.ytdTarget || targets.reduce((s, t) => s + (t.ytdTarget || 0), 0)
-        : storeRow?.monthly[monthNum]?.target ||
-            targets.reduce((s, t) => s + (t.monthly[monthNum]?.target || 0), 0)
-    );
+    const stS26 = Math.round(rawStS26);
+    const stT26 = Math.round(rawStT26);
     const stA26 = stT26 > 0 ? (stS26 / stT26) * 100 : 0;
 
+    const displayStoreSqm26 = isAllPreMigration2026 ? storeSqm2025 : storeSqm2026;
+    const displayStoreSqmDiff = Number((displayStoreSqm26 - storeSqm2025).toFixed(2));
+    const displayStoreSqmChg =
+      storeSqm2025 > 0 ? ((displayStoreSqm26 - storeSqm2025) / storeSqm2025) * 100 : 0;
+
     const stProd25 = storeSqm2025 > 0 ? Math.round(stS25 / divisor / storeSqm2025) : 0;
-    const stProd26 = storeSqm2026 > 0 ? Math.round(stS26 / divisor / storeSqm2026) : 0;
+    const stProd26 = Math.round(sumStoreMonthlyProd26 / divisor);
     const stProdChg = stProd25 > 0 ? ((stProd26 - stProd25) / stProd25) * 100 : 0;
     const stCl = classifyCluster(stA25, stA26);
 
@@ -2534,6 +2828,10 @@ function parseMigrasiAndCluster2025vs2026(
       label,
       shortLabel,
       monthsDivisor: divisor,
+      storeSqm2025: Number(storeSqm2025.toFixed(2)),
+      storeSqm2026: Number(displayStoreSqm26.toFixed(2)),
+      storeSqmDiff: displayStoreSqmDiff,
+      storeSqmChangePct: displayStoreSqmChg,
       storeSales2025: stS25,
       storeTarget2025: stT25,
       storeAch2025Pct: stA25,
@@ -2551,14 +2849,32 @@ function parseMigrasiAndCluster2025vs2026(
 
   const periods: Cluster2025vs2026PeriodSnapshot[] = [];
   if (hasData) {
-    periods.push(buildPeriodSnapshot('YTD', 'YTD (Jan–Nov)', 'YTD', null));
+    const allYtdMonths = Array.from({ length: monthsCount }, (_, idx) => idx + 1);
+    periods.push(buildPeriodSnapshot('YTD', `YTD (${ytdRangeShort})`, 'YTD', allYtdMonths));
+    if (monthsCount >= 3) {
+      periods.push(
+        buildPeriodSnapshot('JAN_MAR', 'Jan–Mar (Konsep 2025)', 'Jan–Mar', [1, 2, 3])
+      );
+    }
+    if (monthsCount >= 4) {
+      const aprMonths = Array.from({ length: monthsCount - 3 }, (_, idx) => idx + 4);
+      const endShort = MONTH_SHORT_NAMES[monthsCount] || `B${monthsCount}`;
+      periods.push(
+        buildPeriodSnapshot(
+          'APR_YTD',
+          `Apr–${endShort} (Konsep 2026)`,
+          `Apr–${endShort}`,
+          aprMonths
+        )
+      );
+    }
     for (let m = 1; m <= monthsCount; m++) {
       periods.push(
         buildPeriodSnapshot(
           String(m),
           MONTH_FULL_NAMES[m] || `Bulan ${m}`,
           MONTH_SHORT_NAMES[m] || `B${m}`,
-          m
+          [m]
         )
       );
     }
@@ -2566,7 +2882,7 @@ function parseMigrasiAndCluster2025vs2026(
 
   return {
     hasData,
-    periodLabel: 'Jan–Nov 2025 vs Jan–Nov 2026',
+    periodLabel: `${ytdRangeShort} 2025 vs ${ytdRangeShort} 2026`,
     monthsCount,
     storeSqm2025: Number(storeSqm2025.toFixed(2)),
     storeSqm2026: Number(storeSqm2026.toFixed(2)),
@@ -2603,6 +2919,9 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
           state.storeTargetRow = cached.storeTargetRow || null;
           state.smtTargets = Array.isArray(cached.smtTargets) ? cached.smtTargets : [];
           state.sheetSales = cached.sheetSales || [];
+          state.janMar2026ArticleSales = Array.isArray(cached.janMar2026ArticleSales)
+            ? cached.janMar2026ArticleSales
+            : [];
           state.currentMonthSales = cached.currentMonthSales || [];
           state.currentMonthHeader = cached.currentMonthHeader || '';
           state.categories = cached.categories || [];
@@ -2740,12 +3059,16 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
         };
       }
 
+      const concept25 = DEPT_CONCEPT_2025_DEFAULT[deptCode];
       const item: DepartmentTarget = {
         rowIndex: idx + 2,
         deptCode,
         deptName: DEPT_NAMES[deptCode] || deptCode,
         category: String(cells[1]?.v || '').trim(),
         areaSqm: parseNumberSafe(cells[2]?.v),
+        areaSqm2025: deptCode === 'STORE' ? STORE_SQM_2025_DEFAULT : concept25?.sqm2025 || 0,
+        oldCodeLabel: concept25?.oldCodeLabel,
+        oldDeptName: concept25?.oldDeptName,
         productivitySqm: parseNumberSafe(cells[0]?.v),
         monthly,
         ytdNetSales: parseNumberSafe(cells[ytdNetCol]?.v),
@@ -2979,7 +3302,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
         const amount = parseUsOrIdNumber(row[5]);
         const transdateRaw = (row[6] || '').trim();
         const receiveNo = (row[7] || '').trim();
-        const dept = (row[8] || '').trim().toUpperCase();
+        const dept = normalizeDeptCode2026(row[8] || '');
         const cardId = (row[9] || '').trim();
 
         if (dept) {
@@ -3013,7 +3336,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
       // Right table L:T (index 11..19): Col N (13)=Article, Col O (14)=Qty, Col P (15)=Amount, Col Q (16)=Date, Col R (17)=Receipt, Col S (18)=Dept
       if (row.length >= 19) {
         const curArtRaw = (row[13] || '').trim();
-        const curDept = (row[18] || '').trim().toUpperCase();
+        const curDept = normalizeDeptCode2026(row[18] || '');
         if (curArtRaw && curDept) {
           const dashIdx = curArtRaw.indexOf(' - ');
           const curArtCode = (
@@ -3079,7 +3402,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
       }
     }
 
-    // 6. Parse TREN DESEMBER CSV & 7. Parse MIGRASI DAN LUASAN + 2025 MINUS DES + Target 2025 (also updates store & dept SQM)
+    // 6. Parse TREN DESEMBER CSV & 7. Parse MIGRASI DAN LUASAN + 2025 MINUS DES + Target 2025 (also updates store & dept SQM and Jan-Mar 2026 Net Sales)
     const parsedCluster2025vs2026 = parseMigrasiAndCluster2025vs2026(
       migrasiLuasanRows,
       sales2025Rows,
@@ -3087,6 +3410,59 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
       parsedTargets,
       storeRow
     );
+
+    // 6b. Extract article-level Jan–Mar 2026 Net Sales from sheet 2025 MINUS DES (Cols I–O) for Top 5 Produk & Pencarian Produk
+    const parsedJanMar2026Articles: JanMar2026ArticleRecord[] = [];
+    const s25Hdr = sales2025Rows[0] || [];
+    let rBulanCol = -1;
+    let rCodeCol = -1;
+    let rArtCol = -1;
+    let rDescCol = -1;
+    let rQtyCol = -1;
+    let rValCol = -1;
+    for (let c = 7; c < s25Hdr.length; c++) {
+      const h = (s25Hdr[c] || '').trim().toUpperCase();
+      if (!h) continue;
+      if (rBulanCol < 0 && h.includes('BULAN')) rBulanCol = c;
+      else if (rCodeCol < 0 && (h === 'CODE' || h === 'KODE')) rCodeCol = c;
+      else if (rArtCol < 0 && h.includes('ARTICLE')) rArtCol = c;
+      else if (rDescCol < 0 && h.includes('DESC')) rDescCol = c;
+      else if (rQtyCol < 0 && h.includes('QTY')) rQtyCol = c;
+      else if (rValCol < 0 && (h.includes('VALUE') || h.includes('NETT'))) rValCol = c;
+    }
+    if (rBulanCol < 0 && s25Hdr.length >= 15) {
+      rBulanCol = 8;
+      rCodeCol = 9;
+      rArtCol = 11;
+      rDescCol = 12;
+      rQtyCol = 13;
+      rValCol = 14;
+    }
+    if (rBulanCol >= 0 && rCodeCol >= 0 && rValCol >= 0) {
+      for (let i = 1; i < sales2025Rows.length; i++) {
+        const row = sales2025Rows[i];
+        if (!row || row.length <= rValCol) continue;
+        const bTxt = (row[rBulanCol] || '').trim().toUpperCase();
+        const mNum = bTxt.startsWith('JAN') ? 1 : bTxt.startsWith('FEB') ? 2 : bTxt.startsWith('MAR') ? 3 : 0;
+        const oldCode = (row[rCodeCol] || '').trim().toUpperCase();
+        if (mNum < 1 || mNum > 3 || !oldCode || oldCode === 'X' || oldCode === 'CODE') continue;
+        const netSales = parseUsOrIdNumber(row[rValCol]);
+        const articleCode = rArtCol >= 0 ? (row[rArtCol] || '').trim() : '';
+        const articleName = rDescCol >= 0 ? (row[rDescCol] || '').trim() : '';
+        const qty = rQtyCol >= 0 ? parseUsOrIdNumber(row[rQtyCol]) : 0;
+        if (!articleCode && !articleName && netSales === 0) continue;
+        parsedJanMar2026Articles.push({
+          month: mNum,
+          oldCode,
+          dept: normalizeDeptCode2026(oldCode),
+          articleCode: articleCode || articleName,
+          articleName: articleName || articleCode,
+          qty,
+          netSales,
+        });
+      }
+    }
+
     const parsedTrenDesember = parseTrenDesemberRows(trenDesemberRows, parsedTargets);
     const parsedWeeklySmt = parseWeeklySheetRows(weeklyRows, parsedTargets, parsedSmtTargets);
 
@@ -3098,6 +3474,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
     state.deadstockSummary = parsedDsSummary;
     state.deadstockPeriodBanner = dsBanner;
     state.sheetSales = parsedSales;
+    state.janMar2026ArticleSales = parsedJanMar2026Articles;
     state.currentMonthSales = parsedCurrentMonthSales;
     state.currentMonthHeader = currentMonthHeader;
     state.financingRecords = parsedFinancing;
@@ -3121,6 +3498,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
           deadstockSummary: state.deadstockSummary,
           deadstockPeriodBanner: state.deadstockPeriodBanner,
           sheetSales: state.sheetSales,
+          janMar2026ArticleSales: state.janMar2026ArticleSales,
           currentMonthSales: state.currentMonthSales,
           currentMonthHeader: state.currentMonthHeader,
           financingRecords: state.financingRecords,
@@ -3440,7 +3818,8 @@ function searchProductsInPeriod(params: {
   query: string;
 }) {
   const { catByArticle, catByDesc, catByDescPrefix, allSales } = getEffectiveData();
-  const selectedDept = (params.dept || 'BA').toUpperCase();
+  const rawDeptParam = (params.dept || 'BA').trim().toUpperCase();
+  const selectedDept = rawDeptParam === 'ALL' ? 'ALL' : normalizeDeptCode2026(rawDeptParam);
   const selectedCmh = params.cmh || 'Semua CMH';
   const isAllDepts = selectedDept === 'ALL';
   const rawQuery = params.query.trim().toLowerCase();
@@ -3458,9 +3837,48 @@ function searchProductsInPeriod(params: {
 
   const prodTotals = new Map<string, { code: string; name: string; qty: number; value: number }>();
   let periodTotalSales = 0;
+  const hasJanMar2026Articles = state.janMar2026ArticleSales.length > 0;
+  const KELS_SET_SEARCH = new Set(['DA', 'DB', 'DC', 'DD']);
+  const FASHION_SET_SEARCH = new Set(['FA', 'FB']);
+
+  // Months 1..3 from sheet 2025 MINUS DES (Cols I–O) when available
+  if (hasJanMar2026Articles && (isSearchYtd || (targetMonth >= 1 && targetMonth <= 3))) {
+    for (const a of state.janMar2026ArticleSales) {
+      const include = isSearchYtd ? a.month >= 1 && a.month <= Math.min(3, latestFullMonth) : a.month === targetMonth;
+      if (!include) continue;
+      if (!isAllDepts) {
+        const matchesDept =
+          a.dept === selectedDept ||
+          (KELS_SET_SEARCH.has(selectedDept) && a.oldCode === 'L') ||
+          (FASHION_SET_SEARCH.has(selectedDept) && a.oldCode === 'AS');
+        if (!matchesDept) continue;
+      }
+      if (selectedCmh !== 'Semua CMH') {
+        const fakeSale = { articleCode: a.articleCode, articleName: a.articleName } as SaleTransaction;
+        const c = getCmhForSale(fakeSale, catByArticle, catByDesc, catByDescPrefix);
+        if (c.toLowerCase() !== selectedCmh.toLowerCase()) continue;
+      }
+      periodTotalSales += a.netSales;
+      const key = a.articleCode || a.articleName;
+      const existing = prodTotals.get(key);
+      if (existing) {
+        existing.qty += a.qty;
+        existing.value += a.netSales;
+      } else {
+        prodTotals.set(key, {
+          code: a.articleCode,
+          name: a.articleName,
+          qty: a.qty,
+          value: a.netSales,
+        });
+      }
+    }
+  }
 
   for (const s of allSales) {
-    if (!isAllDepts && s.dept !== selectedDept) continue;
+    if (hasJanMar2026Articles && s.month >= 1 && s.month <= 3) continue;
+    const sDept = normalizeDeptCode2026(s.dept);
+    if (!isAllDepts && sDept !== selectedDept) continue;
     if (selectedCmh !== 'Semua CMH') {
       const c = getCmhForSale(s, catByArticle, catByDesc, catByDescPrefix);
       if (c.toLowerCase() !== selectedCmh.toLowerCase()) continue;
@@ -3523,7 +3941,8 @@ function computeDashboard(params: {
 }): DashboardPayload {
   const { targets, targetMap, catByArticle, catByDesc, catByCleanDesc, catByDescPrefix, deadstockItems, allSales } = getEffectiveData();
 
-  const selectedDept = params.dept || 'BA';
+  const rawDeptParam = (params.dept || 'BA').trim().toUpperCase();
+  const selectedDept = rawDeptParam === 'ALL' ? 'ALL' : normalizeDeptCode2026(rawDeptParam);
   const selectedCmh = params.cmh || 'Semua CMH';
   // Build list of available months from TARGET 2026 + sales
   const availableMonths = new Set<number>();
@@ -3558,11 +3977,13 @@ function computeDashboard(params: {
   const isAllDepts = selectedDept === 'ALL';
   const isYtd = selectedPeriode === 'YTD';
   const periodMonth = isYtd ? 0 : parseInt(selectedPeriode, 10) || detectedLatestFull.latestFullMonth;
+  const isPreMigrationPeriod = !isYtd && periodMonth >= 1 && periodMonth <= 3;
   const periodLabel = isYtd ? 'YTD 2026' : MONTH_NAMES_ID[periodMonth] || `Bln ${periodMonth}`;
 
   // Department sales (with CMH filter supported for all departments)
   const matchesDeptAndCmh = (s: SaleTransaction): boolean => {
-    if (!isAllDepts && s.dept !== selectedDept) return false;
+    const sDept = normalizeDeptCode2026(s.dept);
+    if (!isAllDepts && sDept !== selectedDept) return false;
     if (selectedCmh !== 'Semua CMH') {
       const c = getCmhForSale(s, catByArticle, catByDesc, catByDescPrefix);
       if (c.toLowerCase() !== selectedCmh.toLowerCase()) return false;
@@ -3575,9 +3996,10 @@ function computeDashboard(params: {
   const localSalesNetByDeptMonth: Record<string, Record<number, number>> = {};
   const localStoreNetByMonth: Record<number, number> = {};
   for (const s of localEdits.addedSales) {
+    const sDept = normalizeDeptCode2026(s.dept);
     const netAmt = s.amount / 1.11;
-    if (!localSalesNetByDeptMonth[s.dept]) localSalesNetByDeptMonth[s.dept] = {};
-    localSalesNetByDeptMonth[s.dept][s.month] = (localSalesNetByDeptMonth[s.dept][s.month] || 0) + netAmt;
+    if (!localSalesNetByDeptMonth[sDept]) localSalesNetByDeptMonth[sDept] = {};
+    localSalesNetByDeptMonth[sDept][s.month] = (localSalesNetByDeptMonth[sDept][s.month] || 0) + netAmt;
     localStoreNetByMonth[s.month] = (localStoreNetByMonth[s.month] || 0) + netAmt;
   }
 
@@ -3586,10 +4008,11 @@ function computeDashboard(params: {
   const filteredDetailNetByMonth: Record<number, number> = {};
 
   for (const s of allSales) {
+    const sDept = normalizeDeptCode2026(s.dept);
     const netAmt = s.amount / 1.11;
     detailStoreNetByMonth[s.month] = (detailStoreNetByMonth[s.month] || 0) + netAmt;
-    if (!detailDeptNetByMonth[s.dept]) detailDeptNetByMonth[s.dept] = {};
-    detailDeptNetByMonth[s.dept][s.month] = (detailDeptNetByMonth[s.dept][s.month] || 0) + netAmt;
+    if (!detailDeptNetByMonth[sDept]) detailDeptNetByMonth[sDept] = {};
+    detailDeptNetByMonth[sDept][s.month] = (detailDeptNetByMonth[sDept][s.month] || 0) + netAmt;
 
     if (matchesDeptAndCmh(s)) {
       filteredDetailNetByMonth[s.month] = (filteredDetailNetByMonth[s.month] || 0) + netAmt;
@@ -3678,9 +4101,12 @@ function computeDashboard(params: {
 
   const storeAchievementPct = storeTarget > 0 ? (storeSalesNet / storeTarget) * 100 : 0;
 
+  const selectedTargetRow = targetMap.get(selectedDept);
   const deptName = isAllDepts
     ? 'Semua Departemen'
-    : DEPT_NAMES[selectedDept] || targetMap.get(selectedDept)?.deptName || selectedDept;
+    : isPreMigrationPeriod && selectedTargetRow?.oldCodeLabel && selectedTargetRow?.oldDeptName
+      ? `${selectedTargetRow.oldCodeLabel} · ${selectedTargetRow.oldDeptName}`
+      : DEPT_NAMES[selectedDept] || selectedTargetRow?.deptName || selectedDept;
 
   // Selected dept NET sales & target for selected period
   let deptPeriodSalesNet = 0;
@@ -3702,46 +4128,108 @@ function computeDashboard(params: {
   }
   const deptAchievementPct = deptPeriodTarget > 0 ? (deptPeriodSalesNet / deptPeriodTarget) * 100 : 0;
 
-  // Productivity SQM: Net Sales / Area SQM (consistent with Store & Dept Net Sales above)
+  // Concept-aware SQM helpers:
+  // - Jan–Mar 2026 (months 1..3): Konsep 2025 (LUASAN SEBELUM = 6.825,37 m² & kode/nama departemen 2025)
+  // - Apr–Des 2026 (months 4..12): Konsep 2026 (LUASAN SESUDAH = 2.801,18 m² & kode/nama departemen 2026)
+  // - KELS (DA, DB, DC, DD — formerly L · Beauty Commercial): combines DA+DB+DC+DD sales over the KELS area
+  const KELS_CODES_SET = new Set(['DA', 'DB', 'DC', 'DD']);
+  const getDeptSalesForSqmMonth = (deptCode: string, m: number): number => {
+    if (KELS_CODES_SET.has(deptCode)) {
+      return (
+        (allDeptSalesByMonth['DA']?.[m] || 0) +
+        (allDeptSalesByMonth['DB']?.[m] || 0) +
+        (allDeptSalesByMonth['DC']?.[m] || 0) +
+        (allDeptSalesByMonth['DD']?.[m] || 0)
+      );
+    }
+    return allDeptSalesByMonth[deptCode]?.[m] || 0;
+  };
+  const getDeptTargetForSqmMonth = (deptCode: string, m: number): number => {
+    if (KELS_CODES_SET.has(deptCode)) {
+      return (
+        (targetMap.get('DA')?.monthly[m]?.target || 0) +
+        (targetMap.get('DB')?.monthly[m]?.target || 0) +
+        (targetMap.get('DC')?.monthly[m]?.target || 0) +
+        (targetMap.get('DD')?.monthly[m]?.target || 0)
+      );
+    }
+    return targetMap.get(deptCode)?.monthly[m]?.target || 0;
+  };
+  const getDeptSqmForMonth = (t: DepartmentTarget, m: number): number => {
+    const sqm25 =
+      t.areaSqm2025 && t.areaSqm2025 > 0
+        ? t.areaSqm2025
+        : DEPT_CONCEPT_2025_DEFAULT[t.deptCode]?.sqm2025 || t.areaSqm;
+    const sqm26 = t.areaSqm;
+    return m >= 1 && m <= 3 ? sqm25 : sqm26;
+  };
+
+  const storeSqm2026 =
+    state.storeTargetRow?.areaSqm && state.storeTargetRow.areaSqm > 0
+      ? state.storeTargetRow.areaSqm
+      : STORE_SQM_2026_DEFAULT;
+  const storeSqm2025 =
+    state.storeTargetRow?.areaSqm2025 && state.storeTargetRow.areaSqm2025 > 0
+      ? state.storeTargetRow.areaSqm2025
+      : STORE_SQM_2025_DEFAULT;
+  const getStoreSqmForMonth = (m: number): number => (m >= 1 && m <= 3 ? storeSqm2025 : storeSqm2026);
+
+  // Productivity SQM: Net Sales / Active Concept Area SQM
   const rankedDepts = targets
-    .filter((t) => t.areaSqm > 0)
+    .filter((t) => t.areaSqm > 0 || (t.areaSqm2025 && t.areaSqm2025 > 0))
     .map((t) => {
-      let netSales = 0;
+      let productivitySqm = 0;
+      let activeAreaSqm = t.areaSqm;
       if (isYtd) {
+        let sumMonthlyProd = 0;
         for (const m of sortedMonths) {
-          netSales += allDeptSalesByMonth[t.deptCode]?.[m] || 0;
+          const mSqm = getDeptSqmForMonth(t, m);
+          const mSales = getDeptSalesForSqmMonth(t.deptCode, m);
+          if (mSqm > 0) sumMonthlyProd += mSales / mSqm;
         }
-        netSales = netSales / Math.max(1, sortedMonths.length); // avg monthly SQM productivity for YTD
+        productivitySqm = sumMonthlyProd / Math.max(1, sortedMonths.length);
+        activeAreaSqm = t.areaSqm;
       } else {
-        netSales = allDeptSalesByMonth[t.deptCode]?.[periodMonth] || 0;
+        activeAreaSqm = getDeptSqmForMonth(t, periodMonth);
+        const mSales = getDeptSalesForSqmMonth(t.deptCode, periodMonth);
+        productivitySqm = activeAreaSqm > 0 ? mSales / activeAreaSqm : 0;
       }
+      const displayName =
+        isPreMigrationPeriod && t.oldCodeLabel && t.oldDeptName
+          ? `${t.oldCodeLabel} · ${t.oldDeptName}`
+          : t.deptCode === 'DA'
+            ? 'KELS (DA–DD)'
+            : t.deptName;
       return {
         rank: 0,
         deptCode: t.deptCode,
-        deptName: t.deptName,
-        productivitySqm: t.areaSqm > 0 ? netSales / t.areaSqm : 0,
-        areaSqm: t.areaSqm,
+        deptName: displayName,
+        productivitySqm,
+        areaSqm: activeAreaSqm,
       };
     })
     .sort((a, b) => b.productivitySqm - a.productivitySqm)
     .map((item, idx) => ({ ...item, rank: idx + 1 }));
 
-  const storeAreaSqm =
-    state.storeTargetRow?.areaSqm && state.storeTargetRow.areaSqm > 0
-      ? state.storeTargetRow.areaSqm
-      : targets.reduce((s, t) => s + t.areaSqm, 0);
+  const storeAreaSqm = isPreMigrationPeriod ? storeSqm2025 : storeSqm2026;
 
-  const storeNetSalesForProd = isAllDepts
-    ? isYtd
-      ? storeSalesNet / Math.max(1, sortedMonths.length)
-      : storeSalesNet
-    : 0;
+  let storeProdSqmForPeriod = 0;
+  if (isYtd) {
+    let sumStoreMonthlyProd = 0;
+    for (const m of sortedMonths) {
+      const mStoreSqm = getStoreSqmForMonth(m);
+      const mStoreSales = storeSalesByMonthMap[m] || 0;
+      if (mStoreSqm > 0) sumStoreMonthlyProd += mStoreSales / mStoreSqm;
+    }
+    storeProdSqmForPeriod = sumStoreMonthlyProd / Math.max(1, sortedMonths.length);
+  } else {
+    storeProdSqmForPeriod = storeAreaSqm > 0 ? storeSalesNet / storeAreaSqm : 0;
+  }
 
+  const prodLookupCode = KELS_CODES_SET.has(selectedDept) ? 'DA' : selectedDept;
   const currentProd = isAllDepts
-    ? storeAreaSqm > 0
-      ? storeNetSalesForProd / storeAreaSqm
-      : 0
-    : rankedDepts.find((d) => d.deptCode === selectedDept)?.productivitySqm || 0;
+    ? storeProdSqmForPeriod
+    : rankedDepts.find((d) => d.deptCode === prodLookupCode)?.productivitySqm || 0;
 
   // Deadstock calculation
   const deptDeadstockAll = deadstockItems.filter((d) => isAllDepts || d.deptCode === selectedDept);
@@ -3951,9 +4439,51 @@ function computeDashboard(params: {
     MONTH_FULL_ID[selectedTopProdMonth] || selectedTopProdMonthLabel;
 
   // Top 5 Kontribusi Produk (YTD = Jan s/d latest full month, Month = selected Periode month)
+  // Jan–Mar 2026 uses sheet 2025 MINUS DES (Cols I–O) when available; Apr–Des 2026 uses DETAIL SALES / 1.11
   const prodTotals = new Map<string, { code: string; name: string; value: number }>();
   let prodRangeTotal = 0;
+  const hasJanMar2026Articles = state.janMar2026ArticleSales.length > 0;
+  const FASHION_CODES_SET = new Set(['FA', 'FB']);
+
+  if (
+    hasJanMar2026Articles &&
+    (topProdRange === 'ytd' || (selectedTopProdMonth >= 1 && selectedTopProdMonth <= 3))
+  ) {
+    for (const a of state.janMar2026ArticleSales) {
+      const include =
+        topProdRange === 'ytd'
+          ? a.month >= 1 && a.month <= Math.min(3, latestFullMonth)
+          : a.month === selectedTopProdMonth;
+      if (!include) continue;
+      if (!isAllDepts) {
+        const matchesDept =
+          a.dept === selectedDept ||
+          (KELS_CODES_SET.has(selectedDept) && a.oldCode === 'L') ||
+          (FASHION_CODES_SET.has(selectedDept) && a.oldCode === 'AS');
+        if (!matchesDept) continue;
+      }
+      if (selectedCmh !== 'Semua CMH') {
+        const fakeSale = { articleCode: a.articleCode, articleName: a.articleName } as SaleTransaction;
+        const c = getCmhForSale(fakeSale, catByArticle, catByDesc, catByDescPrefix);
+        if (c.toLowerCase() !== selectedCmh.toLowerCase()) continue;
+      }
+      prodRangeTotal += a.netSales;
+      const key = a.articleCode || a.articleName;
+      const existing = prodTotals.get(key);
+      if (existing) {
+        existing.value += a.netSales;
+      } else {
+        prodTotals.set(key, {
+          code: a.articleCode,
+          name: a.articleName,
+          value: a.netSales,
+        });
+      }
+    }
+  }
+
   for (const s of allSales) {
+    if (hasJanMar2026Articles && s.month >= 1 && s.month <= 3) continue;
     if (!matchesDeptAndCmh(s)) continue;
     if (s.year !== topProdActiveYear) continue;
     const include =
@@ -4007,13 +4537,18 @@ function computeDashboard(params: {
       category: 'ALL',
       areaSqm: storeAreaSqm,
     },
-    ...[...regularTargetDepts, ...bottomTargetDepts].map((t) => ({
-      code: t.deptCode,
-      name: t.deptName,
-      label: `${t.deptCode} · ${t.deptName}`,
-      category: t.category,
-      areaSqm: t.areaSqm,
-    })),
+    ...[...regularTargetDepts, ...bottomTargetDepts].map((t) => {
+      const use25Label = isPreMigrationPeriod && t.oldCodeLabel && t.oldDeptName;
+      return {
+        code: t.deptCode,
+        name: use25Label ? t.oldDeptName! : t.deptName,
+        label: use25Label
+          ? `${t.oldCodeLabel} (${t.deptCode}) · ${t.oldDeptName}`
+          : `${t.deptCode} · ${t.deptName}`,
+        category: t.category,
+        areaSqm: isPreMigrationPeriod && t.areaSqm2025 ? t.areaSqm2025 : t.areaSqm,
+      };
+    }),
   ];
 
   const periodOptions: PeriodOption[] = [
@@ -5288,14 +5823,17 @@ function computeDashboard(params: {
         ytdStoreTarget += getStoreTargetForMonth(m);
       }
       const ytdStoreAchPct = ytdStoreTarget > 0 ? (ytdStoreNet / ytdStoreTarget) * 100 : 0;
-      const prevStoreProdSqm = storeAreaSqm > 0 ? prevStoreNet / storeAreaSqm : 0;
+      const prevStoreSqm = getStoreSqmForMonth(prevMonth);
+      const prevIsPreMigration = prevMonth >= 1 && prevMonth <= 3;
+      const prevStoreProdSqm = prevStoreSqm > 0 ? prevStoreNet / prevStoreSqm : 0;
 
       const deptSqmList = targets
-        .filter((t) => t.areaSqm > 0)
+        .filter((t) => getDeptSqmForMonth(t, prevMonth) > 0)
         .map((t) => {
-          const dNet = allDeptSalesByMonth[t.deptCode]?.[prevMonth] || 0;
-          const dTarget = t.monthly[prevMonth]?.target || 0;
-          const dProdSqm = t.areaSqm > 0 ? dNet / t.areaSqm : 0;
+          const dSqm = getDeptSqmForMonth(t, prevMonth);
+          const dNet = getDeptSalesForSqmMonth(t.deptCode, prevMonth);
+          const dTarget = getDeptTargetForSqmMonth(t.deptCode, prevMonth);
+          const dProdSqm = dSqm > 0 ? dNet / dSqm : 0;
           const dAchPct = dTarget > 0 ? (dNet / dTarget) * 100 : 0;
           const quadrant: 'star' | 'high_ach_low_sqm' | 'low_ach_high_sqm' | 'focus' =
             dAchPct >= 100 && dProdSqm >= prevStoreProdSqm
@@ -5305,15 +5843,27 @@ function computeDashboard(params: {
                 : dProdSqm >= prevStoreProdSqm
                   ? 'low_ach_high_sqm'
                   : 'focus';
+          const rptDeptCode =
+            prevIsPreMigration && t.oldCodeLabel
+              ? `${t.oldCodeLabel} (${t.deptCode === 'DA' ? 'DA–DD' : t.deptCode})`
+              : t.deptCode === 'DA'
+                ? 'DA–DD'
+                : t.deptCode;
+          const rptDeptName =
+            prevIsPreMigration && t.oldDeptName
+              ? t.oldDeptName
+              : t.deptCode === 'DA'
+                ? 'KELS'
+                : t.deptName;
           return {
             rank: 0,
-            deptCode: t.deptCode,
-            deptName: t.deptName,
+            deptCode: rptDeptCode,
+            deptName: rptDeptName,
             salesGross: dNet,
             salesNet: dNet,
             target: dTarget,
             achievementPct: dAchPct,
-            areaSqm: t.areaSqm,
+            areaSqm: dSqm,
             productivitySqm: dProdSqm,
             quadrant,
           };
@@ -5341,7 +5891,7 @@ function computeDashboard(params: {
       );
       if (topProdDept) {
         pencapaianInsights.push(
-          `Produktivitas Store berada di ${fmtSqmVal(prevStoreProdSqm)} (${Math.round(storeAreaSqm).toLocaleString('id-ID')} m²); ${over2JtDepts.length} departemen menembus ≥2 Jt/m², dipimpin ${topProdDept.deptCode} ${topProdDept.deptName} (${fmtSqmVal(topProdDept.productivitySqm)} · Ach ${fmtPct1(topProdDept.achievementPct)}).`
+          `Produktivitas Store berada di ${fmtSqmVal(prevStoreProdSqm)} (${Math.round(prevStoreSqm).toLocaleString('id-ID')} m²); ${over2JtDepts.length} departemen menembus ≥2 Jt/m², dipimpin ${topProdDept.deptCode} ${topProdDept.deptName} (${fmtSqmVal(topProdDept.productivitySqm)} · Ach ${fmtPct1(topProdDept.achievementPct)}).`
         );
       }
       if (topAchDept) {
@@ -6286,7 +6836,7 @@ function computeDashboard(params: {
           ytdSalesGross: ytdStoreNet,
           ytdTarget: ytdStoreTarget,
           ytdAchievementPct: ytdStoreAchPct,
-          storeAreaSqm,
+          storeAreaSqm: prevStoreSqm,
           storeProductivitySqm: prevStoreProdSqm,
           over2JtCount: over2JtDepts.length,
           achieved100Count: achieved100Depts.length,

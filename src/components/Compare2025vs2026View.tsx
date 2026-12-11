@@ -57,14 +57,17 @@ export function Compare2025vs2026View({ data, onRefreshSync }: Compare2025vs2026
   const [selectedPeriodKey, setSelectedPeriodKey] = useState<string>('YTD');
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [isRollPaused, setIsRollPaused] = useState(false);
+  const [isGrowthRollPaused, setIsGrowthRollPaused] = useState(false);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const rollViewportRef = useRef<HTMLDivElement | null>(null);
+  const growthRollViewportRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setDropdownOpen(false);
         setIsRollPaused(false);
+        setIsGrowthRollPaused(false);
       }
     };
     const onPointerDown = (e: PointerEvent) => {
@@ -74,6 +77,9 @@ export function Compare2025vs2026View({ data, onRefreshSync }: Compare2025vs2026
       }
       if (rollViewportRef.current && !rollViewportRef.current.contains(target)) {
         setIsRollPaused(false);
+      }
+      if (growthRollViewportRef.current && !growthRollViewportRef.current.contains(target)) {
+        setIsGrowthRollPaused(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -144,12 +150,64 @@ export function Compare2025vs2026View({ data, onRefreshSync }: Compare2025vs2026
   const activeSnapshot =
     availablePeriods.find((p) => p.key === selectedPeriodKey) || availablePeriods[0] || null;
 
+  const ytdSnapshot = useMemo(
+    () => availablePeriods.find((p) => p.key === 'YTD') || availablePeriods[0] || null,
+    [availablePeriods]
+  );
+
   const sortedDepts = useMemo(() => {
     if (!activeSnapshot) return [];
     return [...activeSnapshot.departments].sort(
       (a, b) => b.ach2026Pct - a.ach2026Pct || b.ach2025Pct - a.ach2025Pct
     );
   }, [activeSnapshot]);
+
+  const growthRows = useMemo(() => {
+    const sourceDepts = ytdSnapshot?.departments || data?.departments || [];
+    return sourceDepts
+      .map((d) => {
+        const growthPct =
+          d.sales2025 > 0
+            ? ((d.sales2026 - d.sales2025) / d.sales2025) * 100
+            : d.sales2026 > 0
+              ? 100
+              : 0;
+        return {
+          groupKey: d.groupKey,
+          deptName: d.deptName,
+          sales2025: d.sales2025,
+          sales2026: d.sales2026,
+          diffSales: d.sales2026 - d.sales2025,
+          growthPct,
+        };
+      })
+      .sort((a, b) => b.growthPct - a.growthPct);
+  }, [ytdSnapshot, data]);
+
+  const storeGrowthPct = useMemo(() => {
+    const s25 = ytdSnapshot?.storeSales2025 ?? data?.storeSales2025 ?? 0;
+    const s26 = ytdSnapshot?.storeSales2026 ?? data?.storeSales2026 ?? 0;
+    return s25 > 0 ? ((s26 - s25) / s25) * 100 : 0;
+  }, [ytdSnapshot, data]);
+
+  const growthRangeLabel = useMemo(() => {
+    const MONTHS_SHORT: Record<number, string> = {
+      1: 'Jan',
+      2: 'Feb',
+      3: 'Mar',
+      4: 'Apr',
+      5: 'Mei',
+      6: 'Jun',
+      7: 'Jul',
+      8: 'Agu',
+      9: 'Sep',
+      10: 'Okt',
+      11: 'Nov',
+      12: 'Des',
+    };
+    const mCount = Math.max(1, Math.min(12, data?.monthsCount || ytdSnapshot?.monthsDivisor || 11));
+    return mCount <= 1 ? 'Jan' : `Jan–${MONTHS_SHORT[mCount] || 'Nov'}`;
+  }, [data, ytdSnapshot]);
 
   if (!data || !data.hasData || !activeSnapshot) {
     return (
@@ -174,6 +232,8 @@ export function Compare2025vs2026View({ data, onRefreshSync }: Compare2025vs2026
   const isYtd = activeSnapshot.key === 'YTD';
   const shouldRollUp = sortedDepts.length > 5;
   const rollUpDurationSec = Math.max(28, sortedDepts.length * 2.8);
+  const shouldGrowthRollUp = growthRows.length > 4;
+  const growthRollDurationSec = Math.max(24, growthRows.length * 2.2);
   const prodUnitSuffix = isYtd ? '/m²/bln' : '/m²';
 
   return (
@@ -276,34 +336,42 @@ export function Compare2025vs2026View({ data, onRefreshSync }: Compare2025vs2026
           </div>
 
           {/* Kolom 2: Perubahan Luas Area */}
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-3 py-1.5 rounded-xl bg-white/65 border border-white/80">
-            <span className="text-[11px] sm:text-xs font-bold text-[#1D2B45]">
-              Perubahan Luas Area
-            </span>
-            <div className="flex flex-wrap items-baseline justify-start sm:justify-end gap-x-1.5 gap-y-0.5 tabular-nums">
-              <span
-                className={`text-xs sm:text-sm font-extrabold ${
-                  data.storeSqmChangePct < 0
-                    ? 'text-[#DC2626]'
-                    : data.storeSqmChangePct > 0
-                      ? 'text-[#0E8A6D]'
-                      : 'text-[#1D2B45]'
-                }`}
-              >
-                {formatSignedPct(data.storeSqmChangePct)}
-              </span>
-              <span
-                className={`text-[10.5px] sm:text-xs font-semibold ${
-                  data.storeSqmDiff < 0 ? 'text-[#DC2626]' : 'text-stone-600'
-                }`}
-              >
-                ({formatSignedArea(data.storeSqmDiff)})
-              </span>
-              <span className="text-[10px] sm:text-[11px] text-stone-600 font-medium">
-                · {formatAreaId(data.storeSqm2025)} → {formatAreaId(data.storeSqm2026)} m²
-              </span>
-            </div>
-          </div>
+          {(() => {
+            const snapSqm25 = activeSnapshot.storeSqm2025 ?? data.storeSqm2025;
+            const snapSqm26 = activeSnapshot.storeSqm2026 ?? data.storeSqm2026;
+            const snapSqmDiff = activeSnapshot.storeSqmDiff ?? data.storeSqmDiff;
+            const snapSqmChangePct = activeSnapshot.storeSqmChangePct ?? data.storeSqmChangePct;
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-3 py-1.5 rounded-xl bg-white/65 border border-white/80">
+                <span className="text-[11px] sm:text-xs font-bold text-[#1D2B45]">
+                  Perubahan Luas Area
+                </span>
+                <div className="flex flex-wrap items-baseline justify-start sm:justify-end gap-x-1.5 gap-y-0.5 tabular-nums">
+                  <span
+                    className={`text-xs sm:text-sm font-extrabold ${
+                      snapSqmChangePct < 0
+                        ? 'text-[#DC2626]'
+                        : snapSqmChangePct > 0
+                          ? 'text-[#0E8A6D]'
+                          : 'text-[#1D2B45]'
+                    }`}
+                  >
+                    {formatSignedPct(snapSqmChangePct)}
+                  </span>
+                  <span
+                    className={`text-[10.5px] sm:text-xs font-semibold ${
+                      snapSqmDiff < 0 ? 'text-[#DC2626]' : 'text-stone-600'
+                    }`}
+                  >
+                    ({formatSignedArea(snapSqmDiff)})
+                  </span>
+                  <span className="text-[10px] sm:text-[11px] text-stone-600 font-medium">
+                    · {formatAreaId(snapSqm25)} → {formatAreaId(snapSqm26)} m²
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Kolom 3: Prod. SQM 2025 vs 2026 (tanpa satuan Rp) */}
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-3 py-1.5 rounded-xl bg-white/65 border border-white/80">
@@ -431,6 +499,98 @@ export function Compare2025vs2026View({ data, onRefreshSync }: Compare2025vs2026
                               <span className="hidden sm:inline"> · {isYtd ? 'rata-rata/m²/bln' : 'per m²'}</span>
                             </div>
                           </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Card Growth: Departemen & Growth (% hitungan Jan-Nov dan update otomatis jika bulan berikutnya diupdate) */}
+      <section className="overflow-hidden backdrop-blur-xl backdrop-saturate-150 bg-white/42 rounded-[24px] p-[22px] sm:p-6 border border-white/50 border-t-white/75 border-l-white/65 liquid-glass-card space-y-4">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-14 liquid-glass-sheen"
+        />
+
+        <div className="relative z-10">
+          <h2 className="text-[15px] font-semibold text-[#1D293B] leading-snug">
+            Growth
+          </h2>
+          <div className="mt-1 flex flex-wrap items-baseline gap-2.5 text-[20px] font-extrabold leading-none tracking-tight tabular-nums whitespace-nowrap">
+            <span className="text-[#1E4B6B]">Store</span>
+            <span className={storeGrowthPct >= 0 ? 'text-[#369E83]' : 'text-[#DC2626]'}>
+              {formatSignedPct(storeGrowthPct)}
+            </span>
+          </div>
+        </div>
+
+        <div className="relative z-10 w-full">
+          <div className="w-full text-[11px] min-[390px]:text-xs sm:text-sm rounded-xl overflow-hidden isolate border border-white/45">
+            {/* Fixed Table Header (Gaya kolom identik dengan tab Departemen -> Store) */}
+            <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] items-center rounded-t-[11px] bg-[#24577C]/92 text-white font-bold border-b border-white/25">
+              <div className="py-2.5 px-2.5 sm:px-3.5 text-left whitespace-nowrap">
+                Departemen
+              </div>
+              <div className="py-2.5 px-2.5 sm:px-3.5 text-center whitespace-nowrap">
+                Growth ({growthRangeLabel})
+              </div>
+            </div>
+
+            {/* Vertical Scroll-Up Viewport (4 rows x 42px = 168px, gaya tab Departemen -> Store) */}
+            <div
+              ref={growthRollViewportRef}
+              onPointerDown={() => setIsGrowthRollPaused(true)}
+              className={`scroll-up-viewport relative overflow-hidden rounded-b-[11px] bg-white/25 cursor-pointer select-none ${
+                shouldGrowthRollUp
+                  ? 'h-[168px] [mask-image:linear-gradient(to_bottom,transparent,black_10px,black_calc(100%-16px),transparent)]'
+                  : ''
+              }`}
+            >
+              <div
+                className={shouldGrowthRollUp ? 'animate-scroll-up' : ''}
+                style={
+                  shouldGrowthRollUp
+                    ? {
+                        animationDuration: `${growthRollDurationSec}s`,
+                        animationPlayState: isGrowthRollPaused ? 'paused' : 'running',
+                      }
+                    : undefined
+                }
+              >
+                {(shouldGrowthRollUp ? [0, 1] : [0]).map((passIdx) => (
+                  <div key={passIdx} aria-hidden={passIdx === 1 || undefined}>
+                    {growthRows.map((row, idx) => {
+                      const altBg = idx % 2 === 1 ? 'bg-white/22' : 'bg-white/42';
+                      const isPositive = row.growthPct >= 0;
+                      return (
+                        <div
+                          key={`growth-${passIdx}-${row.groupKey}`}
+                          className={`w-full h-[42px] grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] items-center border-b border-white/35 transition-colors hover:bg-white/60 ${altBg}`}
+                        >
+                          {/* Col 1: Departemen */}
+                          <div className="px-2.5 sm:px-3.5 min-w-0 truncate text-left">
+                            <span className="font-bold text-[#1D2B45]">
+                              {row.groupKey}
+                            </span>
+                            <span className="text-[#1D293B] font-medium">
+                              {' '}
+                              · {row.deptName}
+                            </span>
+                          </div>
+
+                          {/* Col 2: Growth (% Jan-Nov) */}
+                          <span
+                            className={`px-2.5 sm:px-3.5 text-center font-bold tabular-nums whitespace-nowrap ${
+                              isPositive ? 'text-[#369E83]' : 'text-[#DC2626]'
+                            }`}
+                          >
+                            {formatSignedPct(row.growthPct)}
+                          </span>
                         </div>
                       );
                     })}

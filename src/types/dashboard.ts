@@ -10,6 +10,9 @@ export interface DepartmentTarget {
   deptName: string;
   category: string;
   areaSqm: number;
+  areaSqm2025?: number;
+  oldCodeLabel?: string;
+  oldDeptName?: string;
   productivitySqm: number;
   monthly: Record<number, MonthlyTargetSales>; // 1..12
   ytdNetSales: number;
@@ -1035,6 +1038,10 @@ export interface Cluster2025vs2026PeriodSnapshot {
   label: string; // 'YTD (Jan–Nov)' | 'Januari'..'November'
   shortLabel: string; // 'YTD' | 'Jan'..'Nov'
   monthsDivisor: number;
+  storeSqm2025?: number;
+  storeSqm2026?: number;
+  storeSqmDiff?: number;
+  storeSqmChangePct?: number;
   storeSales2025: number;
   storeTarget2025: number;
   storeAch2025Pct: number;
