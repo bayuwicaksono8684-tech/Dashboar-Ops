@@ -587,6 +587,7 @@ export interface DownloadReportPayload {
   trenDesember?: TrenDesemberPayload;
   cluster2025vs2026?: Cluster2025vs2026Payload;
   weeklySmt?: WeeklySmtReportPayload;
+  weeklyStore?: WeeklyStoreReportPayload;
 }
 
 export interface WeeklySmtRow {
@@ -655,6 +656,113 @@ export interface WeeklySmtReportPayload {
   top5ZeroDepts: WeeklyZeroDeptRow[];
   allZeroDepts: WeeklyZeroDeptRow[];
   kamusPairs: WeeklyKamusPairRow[];
+}
+
+export interface WeeklyStoreDayPoint {
+  day: number;
+  label: string;
+  dow2025: string;
+  dow2026: string;
+  isWeekend2025: boolean;
+  isWeekend2026: boolean;
+  sales2025: number;
+  sales2026: number;
+  diffRp: number;
+  growthPct: number;
+}
+
+export interface WeeklyStoreDayTypeSummary {
+  days2025: number;
+  days2026: number;
+  total2025: number;
+  total2026: number;
+  avgPerDay2025: number;
+  avgPerDay2026: number;
+  share2025Pct: number;
+  share2026Pct: number;
+  totalGrowthPct: number;
+  avgGrowthPct: number;
+  fullDes2025Days: number;
+  fullDes2025Total: number;
+  fullDes2025AvgPerDay: number;
+  fullDes2025SharePct: number;
+}
+
+export interface WeeklyStoreDeptRow {
+  rank: number;
+  deptCode: string;
+  deptName: string;
+  oldCodeLabel: string;
+  category: string;
+  sales2025: number;
+  sales2026: number;
+  diffRp: number;
+  growthPct: number;
+  share2025Pct: number;
+  share2026Pct: number;
+  shareDeltaPp: number;
+  isGrowing: boolean;
+}
+
+export interface WeeklyStoreHighlightItem {
+  id: string;
+  category: 'positif' | 'pergeseran' | 'produk' | 'perhatian';
+  title: string;
+  metric: string;
+  detail: string;
+}
+
+export interface WeeklyStoreTopArticle {
+  rank: number;
+  articleCode: string;
+  articleName: string;
+  deptCode: string;
+  deptName: string;
+  qty2026: number;
+  sales2026: number;
+  sales2025: number;
+  diffRp: number;
+}
+
+export interface WeeklyStoreReportPayload {
+  hasData: boolean;
+  monthLabel: string;
+  year2026: number;
+  year2025: number;
+  minDay: number;
+  maxDay: number;
+  dateRangeLabel: string;
+  standardPct: number;
+  storeSales2025: number;
+  storeSales2026: number;
+  storeDiffRp: number;
+  storeGrowthPct: number;
+  storeTargetDes2026: number;
+  storeAchvDes2026Pct: number;
+  storeFullDes2025: number;
+  furniture2025: number;
+  furniture2026: number;
+  furnitureGrowthPct: number;
+  furnitureShare2025Pct: number;
+  furnitureShare2026Pct: number;
+  aksesoris2025: number;
+  aksesoris2026: number;
+  aksesorisGrowthPct: number;
+  aksesorisShare2025Pct: number;
+  aksesorisShare2026Pct: number;
+  weekdays: WeeklyStoreDayTypeSummary;
+  weekend: WeeklyStoreDayTypeSummary;
+  dailyPoints: WeeklyStoreDayPoint[];
+  totalDepts: number;
+  growingCount: number;
+  decliningCount: number;
+  departments: WeeklyStoreDeptRow[];
+  growingDepts: WeeklyStoreDeptRow[];
+  decliningDepts: WeeklyStoreDeptRow[];
+  topArticles2026: WeeklyStoreTopArticle[];
+  highlights: WeeklyStoreHighlightItem[];
+  insights: string[];
+  reviews: string[];
 }
 
 export interface DownloadReportSmtDeptMiniItem {

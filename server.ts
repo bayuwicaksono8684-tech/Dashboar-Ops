@@ -30,6 +30,12 @@ import type {
   WeeklyKamusPairRow,
   WeeklySmtReportPayload,
   WeeklySmtRow,
+  WeeklyStoreDayPoint,
+  WeeklyStoreDayTypeSummary,
+  WeeklyStoreDeptRow,
+  WeeklyStoreHighlightItem,
+  WeeklyStoreReportPayload,
+  WeeklyStoreTopArticle,
   WeeklyZeroDeptRow,
 } from './src/types/dashboard.ts';
 
@@ -306,6 +312,7 @@ interface SheetState {
   trenDesember: TrenDesemberPayload | null;
   cluster2025vs2026: Cluster2025vs2026Payload | null;
   weeklySmt: WeeklySmtReportPayload | null;
+  weeklyStore: WeeklyStoreReportPayload | null;
   lastSyncedAt: string;
   isSyncing: boolean;
   syncError: string | null;
@@ -328,6 +335,7 @@ const state: SheetState = {
   trenDesember: null,
   cluster2025vs2026: null,
   weeklySmt: null,
+  weeklyStore: null,
   lastSyncedAt: '',
   isSyncing: false,
   syncError: null,
@@ -1010,6 +1018,582 @@ function parseWeeklySheetRows(
     top5ZeroDepts,
     allZeroDepts,
     kamusPairs,
+  };
+}
+
+function parseWeeklyStoreReport(
+  weeklyRows: string[][],
+  trenDesemberRows: string[][],
+  migrasiRows: string[][],
+  targets: DepartmentTarget[],
+  storeRow: DepartmentTarget | null
+): WeeklyStoreReportPayload {
+  const emptyDayType: WeeklyStoreDayTypeSummary = {
+    days2025: 0,
+    days2026: 0,
+    total2025: 0,
+    total2026: 0,
+    avgPerDay2025: 0,
+    avgPerDay2026: 0,
+    share2025Pct: 0,
+    share2026Pct: 0,
+    totalGrowthPct: 0,
+    avgGrowthPct: 0,
+    fullDes2025Days: 0,
+    fullDes2025Total: 0,
+    fullDes2025AvgPerDay: 0,
+    fullDes2025SharePct: 0,
+  };
+  const emptyPayload: WeeklyStoreReportPayload = {
+    hasData: false,
+    monthLabel: 'Desember',
+    year2026: 2026,
+    year2025: 2025,
+    minDay: 0,
+    maxDay: 0,
+    dateRangeLabel: '-',
+    standardPct: 39,
+    storeSales2025: 0,
+    storeSales2026: 0,
+    storeDiffRp: 0,
+    storeGrowthPct: 0,
+    storeTargetDes2026: 0,
+    storeAchvDes2026Pct: 0,
+    storeFullDes2025: 0,
+    furniture2025: 0,
+    furniture2026: 0,
+    furnitureGrowthPct: 0,
+    furnitureShare2025Pct: 0,
+    furnitureShare2026Pct: 0,
+    aksesoris2025: 0,
+    aksesoris2026: 0,
+    aksesorisGrowthPct: 0,
+    aksesorisShare2025Pct: 0,
+    aksesorisShare2026Pct: 0,
+    weekdays: { ...emptyDayType },
+    weekend: { ...emptyDayType },
+    dailyPoints: [],
+    totalDepts: 0,
+    growingCount: 0,
+    decliningCount: 0,
+    departments: [],
+    growingDepts: [],
+    decliningDepts: [],
+    topArticles2026: [],
+    highlights: [],
+    insights: [],
+    reviews: [],
+  };
+
+  if (!weeklyRows || weeklyRows.length < 3) return emptyPayload;
+
+  const fmtCompact = (v: number): string => {
+    const abs = Math.abs(v);
+    const sign = v < 0 ? '-' : '';
+    if (abs >= 1_000_000_000) return `${sign}Rp${(abs / 1_000_000_000).toFixed(2).replace('.', ',')} M`;
+    if (abs >= 1_000_000) return `${sign}Rp${(abs / 1_000_000).toFixed(1).replace('.', ',')} Jt`;
+    if (abs >= 1_000) return `${sign}Rp${Math.round(abs / 1_000).toLocaleString('id-ID')} Rb`;
+    return `${sign}Rp${Math.round(abs).toLocaleString('id-ID')}`;
+  };
+  const fmtSignedCompact = (v: number): string => {
+    const sign = v > 0 ? '+' : '';
+    return `${sign}${fmtCompact(v)}`;
+  };
+  const fmtSignedPct = (v: number): string => {
+    if (!Number.isFinite(v)) return '0,0%';
+    const sign = v > 0 ? '+' : '';
+    return `${sign}${v.toFixed(1).replace('.', ',')}%`;
+  };
+
+  // 1. Parse header metadata from WEEKLY row 0
+  let standardPct = 39;
+  const metaRow = weeklyRows[0] || [];
+  for (const cell of metaRow) {
+    const pctMatch = (cell || '').trim().match(/^(\d+(?:[.,]\d+)?)\s*%$/);
+    if (pctMatch) {
+      const parsed = parseFloat(pctMatch[1].replace(',', '.'));
+      if (Number.isFinite(parsed) && parsed > 0 && parsed <= 100) {
+        standardPct = parsed;
+      }
+    }
+  }
+  let dataStartIdx = 2;
+  for (let i = 0; i < Math.min(5, weeklyRows.length); i++) {
+    const r = weeklyRows[i] || [];
+    const c1 = (r[1] || '').trim().toLowerCase();
+    const c4 = (r[4] || '').trim().toLowerCase();
+    if (c1 === 'karyawan' || c4 === 'amount') {
+      dataStartIdx = i + 1;
+      break;
+    }
+  }
+
+  // 2. Build official migration mapping from MIGRASI DAN LUASAN
+  const oldToGroup = new Map<string, string>();
+  const newToGroup = new Map<string, string>();
+  const groupMeta = new Map<
+    string,
+    { deptName: string; category: string; oldCodes: Set<string> }
+  >();
+
+  let migStartCol = 1;
+  let migStartRow = 2;
+  for (let r = 0; r < Math.min(6, migrasiRows.length); r++) {
+    const row = migrasiRows[r] || [];
+    const idxSeb = row.findIndex((c) => (c || '').trim().toUpperCase() === 'SEBELUM');
+    if (idxSeb >= 0) {
+      migStartCol = idxSeb;
+      migStartRow = r + 1;
+      break;
+    }
+  }
+
+  for (let r = migStartRow; r < migrasiRows.length; r++) {
+    const row = migrasiRows[r] || [];
+    const c0 = (row[migStartCol] || '').trim().toUpperCase();
+    const c1 = (row[migStartCol + 1] || '').trim();
+    const c3 = (row[migStartCol + 3] || '').trim().toUpperCase();
+    const c4 = (row[migStartCol + 4] || '').trim();
+    const c6 = (row[migStartCol + 6] || '').trim().toUpperCase();
+    if (c0.includes('LUASAN STORE')) break;
+    if (!c0 || !c3) continue;
+
+    const groupKey = c0 === 'L' || ['DA', 'DB', 'DC', 'DD'].includes(c3) ? 'DA-DD' : c3;
+    const deptName = groupKey === 'DA-DD' ? 'KELS (DA–DD)' : c4 || DEPT_NAMES[c3] || c1 || c3;
+    const cat = c6 === 'FURNITURE' || c6 === 'AKSESORIS' ? c6 : 'FURNITURE';
+
+    oldToGroup.set(c0, groupKey);
+    newToGroup.set(c3, groupKey);
+
+    let gm = groupMeta.get(groupKey);
+    if (!gm) {
+      gm = { deptName, category: cat, oldCodes: new Set<string>() };
+      groupMeta.set(groupKey, gm);
+    }
+    gm.oldCodes.add(c0);
+  }
+  // Ensure KELS & AJ Protection are mapped cleanly
+  for (const kc of ['DA', 'DB', 'DC', 'DD']) {
+    newToGroup.set(kc, 'DA-DD');
+  }
+  oldToGroup.set('L', 'DA-DD');
+  if (!groupMeta.has('DA-DD')) {
+    groupMeta.set('DA-DD', {
+      deptName: 'KELS (DA–DD)',
+      category: 'AKSESORIS',
+      oldCodes: new Set(['L']),
+    });
+  }
+  oldToGroup.set('AJ', 'AJ');
+  newToGroup.set('AJ', 'AJ');
+  if (!groupMeta.has('AJ')) {
+    groupMeta.set('AJ', {
+      deptName: 'Furniture Protection',
+      category: 'LAINNYA',
+      oldCodes: new Set(['AJ']),
+    });
+  }
+
+  // Fallback from targets for any missing 2026 dept names/categories
+  for (const t of targets) {
+    const code = (t.deptCode || '').trim().toUpperCase();
+    if (!code || ['DA', 'DB', 'DC', 'DD', 'X'].includes(code)) continue;
+    if (!groupMeta.has(code) && /^B[A-R]$/.test(code)) {
+      groupMeta.set(code, {
+        deptName: t.deptName || DEPT_NAMES[code] || code,
+        category: t.category === 'AKSESORIS' ? 'AKSESORIS' : 'FURNITURE',
+        oldCodes: new Set<string>(t.oldCodeLabel ? t.oldCodeLabel.split('+') : [code]),
+      });
+      newToGroup.set(code, code);
+    }
+  }
+
+  // 3. Parse WEEKLY (Desember 2026, STRICTLY NETT = amount / 1.11, exclude X)
+  const daySales2026 = new Map<number, number>();
+  const deptSales2026 = new Map<string, number>();
+  const artAcc2026 = new Map<
+    string,
+    { code: string; name: string; deptCode: string; qty: number; sales: number }
+  >();
+  let minDay = 99;
+  let maxDay = 0;
+  let detectedYear = 2026;
+  let storeSales2026 = 0;
+
+  for (let i = dataStartIdx; i < weeklyRows.length; i++) {
+    const row = weeklyRows[i];
+    if (!row || row.length < 8) continue;
+    const articleRaw = (row[2] || '').trim();
+    const qty = parseUsOrIdNumber(row[3]);
+    const grossAmount = parseUsOrIdNumber(row[4]);
+    const dateRaw = (row[5] || '').trim();
+    const receiveNo = (row[6] || '').trim();
+    const rawDept = normalizeDeptCode2026(row[7] || '');
+    if (!rawDept || rawDept === 'X') continue;
+
+    let dayNum = 0;
+    let yearNum = 2026;
+    const recMatch = receiveNo.match(/\.(\d{4})(\d{2})(\d{2})\./);
+    if (recMatch) {
+      yearNum = parseInt(recMatch[1], 10);
+      dayNum = parseInt(recMatch[3], 10);
+    } else {
+      const dmy = dateRaw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+      if (dmy) {
+        dayNum = parseInt(dmy[1], 10);
+        yearNum = parseInt(dmy[3], 10);
+      }
+    }
+    if (dayNum < 1 || dayNum > 31) continue;
+    if (dayNum < minDay) minDay = dayNum;
+    if (dayNum > maxDay) maxDay = dayNum;
+    if (yearNum >= 2025 && yearNum <= 2030) detectedYear = yearNum;
+
+    const nettAmount = grossAmount / 1.11;
+    storeSales2026 += nettAmount;
+    daySales2026.set(dayNum, (daySales2026.get(dayNum) || 0) + nettAmount);
+
+    const gk = newToGroup.get(rawDept) || rawDept;
+    deptSales2026.set(gk, (deptSales2026.get(gk) || 0) + nettAmount);
+
+    if (articleRaw) {
+      const dashIdx = articleRaw.indexOf(' - ');
+      const aCode = dashIdx > -1 ? articleRaw.slice(0, dashIdx).trim() : articleRaw.split(/\s+/)[0] || articleRaw;
+      const aName = dashIdx > -1 ? articleRaw.slice(dashIdx + 3).trim() : articleRaw;
+      const existing = artAcc2026.get(aCode);
+      if (existing) {
+        existing.qty += qty;
+        existing.sales += nettAmount;
+      } else {
+        artAcc2026.set(aCode, {
+          code: aCode,
+          name: aName,
+          deptCode: gk,
+          qty,
+          sales: nettAmount,
+        });
+      }
+    }
+  }
+
+  if (maxDay === 0 || storeSales2026 <= 0) return emptyPayload;
+  if (minDay > maxDay) minDay = 1;
+
+  // 4. Parse TREN DESEMBER Block 1 (Desember 2025, already Nett, exclude X)
+  const daySales2025Full = new Map<number, number>();
+  const deptSales2025 = new Map<string, number>();
+  const artSales2025 = new Map<string, number>();
+  let storeSales2025 = 0;
+  let storeFullDes2025 = 0;
+
+  for (let i = 2; i < trenDesemberRows.length; i++) {
+    const row = trenDesemberRows[i];
+    if (!row || row.length < 7) continue;
+    const dateRaw = (row[0] || '').trim();
+    const rawDept25 = (row[1] || '').trim().toUpperCase();
+    if (!dateRaw || !rawDept25 || rawDept25 === 'X') continue;
+
+    let dayNum = 0;
+    const dmy = dateRaw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+    if (dmy) {
+      dayNum = parseInt(dmy[1], 10);
+    }
+    if (dayNum < 1 || dayNum > 31) continue;
+
+    const valNett = parseUsOrIdNumber(row[6]);
+    storeFullDes2025 += valNett;
+    daySales2025Full.set(dayNum, (daySales2025Full.get(dayNum) || 0) + valNett);
+
+    if (dayNum >= minDay && dayNum <= maxDay) {
+      storeSales2025 += valNett;
+      const gk = oldToGroup.get(rawDept25) || rawDept25;
+      deptSales2025.set(gk, (deptSales2025.get(gk) || 0) + valNett);
+      const aCode = (row[3] || '').trim();
+      if (aCode) {
+        artSales2025.set(aCode, (artSales2025.get(aCode) || 0) + valNett);
+      }
+    }
+  }
+
+  // 5. Daily Points & Weekend vs Weekdays Summary
+  const DOW_SHORT = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+  const dailyPoints: WeeklyStoreDayPoint[] = [];
+
+  let wd25Days = 0, wd25Total = 0, wd26Days = 0, wd26Total = 0;
+  let we25Days = 0, we25Total = 0, we26Days = 0, we26Total = 0;
+
+  for (let d = minDay; d <= maxDay; d++) {
+    const dow25Idx = new Date(Date.UTC(2025, 11, d)).getUTCDay();
+    const dow26Idx = new Date(Date.UTC(detectedYear, 11, d)).getUTCDay();
+    const isWe25 = dow25Idx === 0 || dow25Idx === 6;
+    const isWe26 = dow26Idx === 0 || dow26Idx === 6;
+    const s25 = daySales2025Full.get(d) || 0;
+    const s26 = daySales2026.get(d) || 0;
+    const diff = s26 - s25;
+    const gPct = s25 > 0 ? (diff / s25) * 100 : s26 > 0 ? 100 : 0;
+
+    if (isWe25) { we25Days++; we25Total += s25; } else { wd25Days++; wd25Total += s25; }
+    if (isWe26) { we26Days++; we26Total += s26; } else { wd26Days++; wd26Total += s26; }
+
+    dailyPoints.push({
+      day: d,
+      label: String(d).padStart(2, '0'),
+      dow2025: DOW_SHORT[dow25Idx],
+      dow2026: DOW_SHORT[dow26Idx],
+      isWeekend2025: isWe25,
+      isWeekend2026: isWe26,
+      sales2025: s25,
+      sales2026: s26,
+      diffRp: diff,
+      growthPct: gPct,
+    });
+  }
+
+  let fullWd25Days = 0, fullWd25Total = 0, fullWe25Days = 0, fullWe25Total = 0;
+  for (let d = 1; d <= 31; d++) {
+    const val = daySales2025Full.get(d) || 0;
+    const dow25Idx = new Date(Date.UTC(2025, 11, d)).getUTCDay();
+    const isWe25 = dow25Idx === 0 || dow25Idx === 6;
+    if (isWe25) { fullWe25Days++; fullWe25Total += val; } else { fullWd25Days++; fullWd25Total += val; }
+  }
+
+  const buildDayType = (
+    d25: number, t25: number, d26: number, t26: number,
+    fD25: number, fT25: number
+  ): WeeklyStoreDayTypeSummary => {
+    const avg25 = d25 > 0 ? t25 / d25 : 0;
+    const avg26 = d26 > 0 ? t26 / d26 : 0;
+    return {
+      days2025: d25,
+      days2026: d26,
+      total2025: t25,
+      total2026: t26,
+      avgPerDay2025: avg25,
+      avgPerDay2026: avg26,
+      share2025Pct: storeSales2025 > 0 ? (t25 / storeSales2025) * 100 : 0,
+      share2026Pct: storeSales2026 > 0 ? (t26 / storeSales2026) * 100 : 0,
+      totalGrowthPct: t25 > 0 ? ((t26 - t25) / t25) * 100 : 0,
+      avgGrowthPct: avg25 > 0 ? ((avg26 - avg25) / avg25) * 100 : 0,
+      fullDes2025Days: fD25,
+      fullDes2025Total: fT25,
+      fullDes2025AvgPerDay: fD25 > 0 ? fT25 / fD25 : 0,
+      fullDes2025SharePct: storeFullDes2025 > 0 ? (fT25 / storeFullDes2025) * 100 : 0,
+    };
+  };
+
+  const weekdays = buildDayType(wd25Days, wd25Total, wd26Days, wd26Total, fullWd25Days, fullWd25Total);
+  const weekend = buildDayType(we25Days, we25Total, we26Days, we26Total, fullWe25Days, fullWe25Total);
+
+  // 6. Department comparison (19 official migrated core groups + AJ Protection)
+  let furniture2025 = 0, furniture2026 = 0, aksesoris2025 = 0, aksesoris2026 = 0;
+  const deptRows: WeeklyStoreDeptRow[] = [];
+
+  for (const [gk, gm] of groupMeta.entries()) {
+    const s25 = deptSales2025.get(gk) || 0;
+    const s26 = deptSales2026.get(gk) || 0;
+    if (s25 <= 0 && s26 <= 0) continue;
+
+    if (gm.category === 'FURNITURE') {
+      furniture2025 += s25;
+      furniture2026 += s26;
+    } else if (gm.category === 'AKSESORIS') {
+      aksesoris2025 += s25;
+      aksesoris2026 += s26;
+    }
+
+    const diff = s26 - s25;
+    const growthPct = s25 > 0 ? (diff / s25) * 100 : s26 > 0 ? 100 : 0;
+    const share25 = storeSales2025 > 0 ? (s25 / storeSales2025) * 100 : 0;
+    const share26 = storeSales2026 > 0 ? (s26 / storeSales2026) * 100 : 0;
+
+    deptRows.push({
+      rank: 0,
+      deptCode: gk,
+      deptName: gm.deptName,
+      oldCodeLabel: Array.from(gm.oldCodes).join('+'),
+      category: gm.category,
+      sales2025: s25,
+      sales2026: s26,
+      diffRp: diff,
+      growthPct,
+      share2025Pct: share25,
+      share2026Pct: share26,
+      shareDeltaPp: share26 - share25,
+      isGrowing: diff > 0,
+    });
+  }
+
+  deptRows.sort((a, b) => b.growthPct - a.growthPct || b.diffRp - a.diffRp);
+  deptRows.forEach((d, idx) => { d.rank = idx + 1; });
+
+  const growingDepts = deptRows.filter((d) => d.isGrowing);
+  const decliningDepts = deptRows.filter((d) => !d.isGrowing);
+
+  const storeDiffRp = storeSales2026 - storeSales2025;
+  const storeGrowthPct = storeSales2025 > 0 ? (storeDiffRp / storeSales2025) * 100 : 0;
+  const storeTargetDes2026 = storeRow?.monthly?.[12]?.target || 0;
+  const storeAchvDes2026Pct = storeTargetDes2026 > 0 ? (storeSales2026 / storeTargetDes2026) * 100 : 0;
+
+  const furnitureGrowthPct = furniture2025 > 0 ? ((furniture2026 - furniture2025) / furniture2025) * 100 : 0;
+  const aksesorisGrowthPct = aksesoris2025 > 0 ? ((aksesoris2026 - aksesoris2025) / aksesoris2025) * 100 : 0;
+  const catBase25 = furniture2025 + aksesoris2025;
+  const catBase26 = furniture2026 + aksesoris2026;
+  const furnitureShare2025Pct = catBase25 > 0 ? (furniture2025 / catBase25) * 100 : 0;
+  const furnitureShare2026Pct = catBase26 > 0 ? (furniture2026 / catBase26) * 100 : 0;
+  const aksesorisShare2025Pct = catBase25 > 0 ? (aksesoris2025 / catBase25) * 100 : 0;
+  const aksesorisShare2026Pct = catBase26 > 0 ? (aksesoris2026 / catBase26) * 100 : 0;
+
+  // 7. Top Articles Des 2026
+  const topArticles2026: WeeklyStoreTopArticle[] = Array.from(artAcc2026.values())
+    .sort((a, b) => b.sales - a.sales)
+    .slice(0, 6)
+    .map((item, idx) => {
+      const s25 = artSales2025.get(item.code) || 0;
+      return {
+        rank: idx + 1,
+        articleCode: item.code,
+        articleName: item.name,
+        deptCode: item.deptCode,
+        deptName: groupMeta.get(item.deptCode)?.deptName || item.deptCode,
+        qty2026: item.qty,
+        sales2026: item.sales,
+        sales2025: s25,
+        diffRp: item.sales - s25,
+      };
+    });
+
+  // 8. Build Standout Highlights ("Apa yang Menonjol di Desember 2026 dibanding Desember 2025")
+  const dateRangeLabel = `${String(minDay).padStart(2, '0')}–${String(maxDay).padStart(2, '0')} Des`;
+  const highlights: WeeklyStoreHighlightItem[] = [];
+
+  // H1: Motor Pertumbuhan Terkuat (Growing Depts)
+  if (growingDepts.length > 0) {
+    const topByVal = [...growingDepts].sort((a, b) => b.diffRp - a.diffRp)[0];
+    const topByPct = growingDepts[0];
+    const extraGrowing = growingDepts
+      .slice(0, 3)
+      .map((d) => `${d.deptCode} ${d.deptName} (${fmtSignedPct(d.growthPct)} / ${fmtSignedCompact(d.diffRp)})`)
+      .join(' · ');
+    highlights.push({
+      id: 'growth-leaders',
+      category: 'positif',
+      title: `Motor Pertumbuhan: ${growingDepts.length} Departemen Tumbuh Positif`,
+      metric: `${topByVal.deptCode} ${fmtSignedCompact(topByVal.diffRp)} (${fmtSignedPct(topByVal.growthPct)})`,
+      detail:
+        topByPct.deptCode !== topByVal.deptCode
+          ? `Lonjakan % tertinggi dicetak ${topByPct.deptCode} (${fmtSignedPct(topByPct.growthPct)}), sedangkan tambahan omzet terbesar dari ${topByVal.deptCode} ${topByVal.deptName}. Seluruh dept tumbuh: ${extraGrowing}.`
+          : `${extraGrowing}. Menjadi penahan utama di tengah kontraksi store ${fmtSignedPct(storeGrowthPct)}.`,
+    });
+  } else {
+    const mostResilient = deptRows[0];
+    highlights.push({
+      id: 'most-resilient',
+      category: 'positif',
+      title: 'Departemen Paling Tahan Banting',
+      metric: mostResilient ? `${mostResilient.deptCode} ${fmtSignedPct(mostResilient.growthPct)}` : '-',
+      detail: mostResilient
+        ? `Belum ada departemen yang tumbuh positif; ${mostResilient.deptCode} ${mostResilient.deptName} mencatat penurunan paling tipis (${fmtSignedCompact(mostResilient.diffRp)}).`
+        : 'Belum ada data pembanding departemen.',
+    });
+  }
+
+  // H2: Pergeseran Weekend vs Weekdays
+  const peakDay26 = [...dailyPoints].sort((a, b) => b.sales2026 - a.sales2026)[0];
+  const bestWd26 = [...dailyPoints].filter((d) => !d.isWeekend2026).sort((a, b) => b.sales2026 - a.sales2026)[0];
+  const wdShareDelta = weekdays.share2026Pct - weekdays.share2025Pct;
+  highlights.push({
+    id: 'wd-we-shift',
+    category: 'pergeseran',
+    title: wdShareDelta >= 0 ? 'Weekdays Lebih Tangguh · Share Naik' : 'Weekend Dominan · Kontribusi Menguat',
+    metric: `WD Avg ${fmtSignedPct(weekdays.avgGrowthPct)} vs WE Avg ${fmtSignedPct(weekend.avgGrowthPct)}`,
+    detail: `Porsi Weekdays berubah ${weekdays.share2025Pct.toFixed(1).replace('.', ',')}% → ${weekdays.share2026Pct.toFixed(1).replace('.', ',')}% (${wdShareDelta >= 0 ? '+' : ''}${wdShareDelta.toFixed(1).replace('.', ',')} pp). Puncak harian Des 2026: Tgl ${peakDay26?.label || '-'} (${peakDay26?.dow2026 || '-'}) ${fmtCompact(peakDay26?.sales2026 || 0)}${bestWd26 && bestWd26.day !== peakDay26?.day ? `; terbaik Weekdays Tgl ${bestWd26.label} (${bestWd26.dow2026}) ${fmtCompact(bestWd26.sales2026)}` : ''}.`,
+  });
+
+  // H3: Produk & Transaksi Besar Menonjol di Des 2026
+  const top3Art = topArticles2026.slice(0, 3);
+  const topArt1 = top3Art[0];
+  highlights.push({
+    id: 'standout-products',
+    category: 'produk',
+    title: 'Produk Pendorong Utama Des 2026',
+    metric: topArt1 ? `${topArt1.deptCode} · ${fmtCompact(topArt1.sales2026)} (${Math.round(topArt1.qty2026)} u)` : '-',
+    detail:
+      top3Art.length > 0
+        ? top3Art
+            .map((a) => `${a.articleName} [${a.deptCode}] ${Math.round(a.qty2026)} u (${fmtCompact(a.sales2026)})`)
+            .join(' · ')
+        : 'Belum ada rincian artikel Des 2026.',
+  });
+
+  // H4: Konsentrasi Kontraksi & Komposisi Kategori
+  const topDropsByVal = [...decliningDepts].sort((a, b) => a.diffRp - b.diffRp).slice(0, 4);
+  const topDropSum = topDropsByVal.reduce((s, d) => s + Math.abs(Math.min(0, d.diffRp)), 0);
+  const totalDropAbs = Math.abs(Math.min(0, storeDiffRp));
+  const dropConcPct = totalDropAbs > 0 ? Math.min(100, (topDropSum / totalDropAbs) * 100) : 0;
+  const aksDeltaPp = aksesorisShare2026Pct - aksesorisShare2025Pct;
+  highlights.push({
+    id: 'contraction-focus',
+    category: 'perhatian',
+    title: 'Konsentrasi Penurunan & Shift Kategori',
+    metric:
+      topDropsByVal[0]
+        ? `${topDropsByVal.slice(0, 3).map((d) => d.deptCode).join(', ')} (${dropConcPct.toFixed(0)}% gap)`
+        : 'Stabil',
+    detail: `Kontraksi nominal terbesar di ${topDropsByVal
+      .map((d) => `${d.deptCode} (${fmtSignedCompact(d.diffRp)} / ${fmtSignedPct(d.growthPct)})`)
+      .join(', ')}. Porsi Aksesoris ${aksDeltaPp >= 0 ? 'naik' : 'turun'} ${aksesorisShare2025Pct.toFixed(1).replace('.', ',')}% → ${aksesorisShare2026Pct.toFixed(1).replace('.', ',')}%.`,
+  });
+
+  const insights = highlights.map((h) => `${h.title} (${h.metric}): ${h.detail}`);
+  const reviews = [
+    `Kejar gap Store ${fmtCompact(Math.abs(Math.min(0, storeDiffRp)))} terhadap periode setara Des 2025 dengan memaksimalkan trafik akhir pekan berikutnya (avg WE 2026 baru ${fmtCompact(weekend.avgPerDay2026)}/hari vs ${fmtCompact(weekend.avgPerDay2025)}/hari di Des 2025).`,
+    topDropsByVal.length > 0
+      ? `Prioritaskan pemulihan 4 departemen penyumbang penurunan terbesar (${topDropsByVal.map((d) => `${d.deptCode} ${d.deptName}`).join(', ')}) melalui penawaran proyek/B2B dan bundling furniture utama.`
+      : 'Pertahankan momentum pertumbuhan di seluruh departemen aktif hingga akhir Desember.',
+    growingDepts.length > 0
+      ? `Replikasi strategi penjualan departemen yang bertumbuh (${growingDepts.map((d) => d.deptCode).join(', ')}) serta jaga ketersediaan stok pada produk pendorong utama Des 2026.`
+      : 'Dorong konversi transaksi besar pada akhir pekan dan cross-selling Aksesoris.',
+  ];
+
+  return {
+    hasData: true,
+    monthLabel: 'Desember',
+    year2026: detectedYear,
+    year2025: 2025,
+    minDay,
+    maxDay,
+    dateRangeLabel,
+    standardPct,
+    storeSales2025,
+    storeSales2026,
+    storeDiffRp,
+    storeGrowthPct,
+    storeTargetDes2026,
+    storeAchvDes2026Pct,
+    storeFullDes2025,
+    furniture2025,
+    furniture2026,
+    furnitureGrowthPct,
+    furnitureShare2025Pct,
+    furnitureShare2026Pct,
+    aksesoris2025,
+    aksesoris2026,
+    aksesorisGrowthPct,
+    aksesorisShare2025Pct,
+    aksesorisShare2026Pct,
+    weekdays,
+    weekend,
+    dailyPoints,
+    totalDepts: deptRows.length,
+    growingCount: growingDepts.length,
+    decliningCount: decliningDepts.length,
+    departments: deptRows,
+    growingDepts,
+    decliningDepts,
+    topArticles2026,
+    highlights,
+    insights,
+    reviews,
   };
 }
 
@@ -2933,6 +3517,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
           state.trenDesember = cached.trenDesember || null;
           state.cluster2025vs2026 = cached.cluster2025vs2026 || null;
           state.weeklySmt = cached.weeklySmt || null;
+          state.weeklyStore = cached.weeklyStore || null;
           state.lastSyncedAt = cached.lastSyncedAt || '';
         }
       } catch {
@@ -3465,6 +4050,13 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
 
     const parsedTrenDesember = parseTrenDesemberRows(trenDesemberRows, parsedTargets);
     const parsedWeeklySmt = parseWeeklySheetRows(weeklyRows, parsedTargets, parsedSmtTargets);
+    const parsedWeeklyStore = parseWeeklyStoreReport(
+      weeklyRows,
+      trenDesemberRows,
+      migrasiLuasanRows,
+      parsedTargets,
+      storeRow
+    );
 
     state.targets = parsedTargets;
     state.storeTargetRow = storeRow;
@@ -3482,6 +4074,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
     state.trenDesember = parsedTrenDesember;
     state.cluster2025vs2026 = parsedCluster2025vs2026;
     state.weeklySmt = parsedWeeklySmt;
+    state.weeklyStore = parsedWeeklyStore;
     state.lastSyncedAt = new Date().toISOString();
 
     // Save disk cache for instant restarts
@@ -3506,6 +4099,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
           trenDesember: state.trenDesember,
           cluster2025vs2026: state.cluster2025vs2026,
           weeklySmt: state.weeklySmt,
+          weeklyStore: state.weeklyStore,
           lastSyncedAt: state.lastSyncedAt,
         })
       );
@@ -6922,6 +7516,7 @@ function computeDashboard(params: {
         trenDesember: state.trenDesember || undefined,
         cluster2025vs2026: state.cluster2025vs2026 || undefined,
         weeklySmt: state.weeklySmt || undefined,
+        weeklyStore: state.weeklyStore || undefined,
       };
     })(),
     smtDeptBreakdown: (() => {

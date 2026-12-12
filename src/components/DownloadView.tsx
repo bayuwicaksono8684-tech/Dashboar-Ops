@@ -8,6 +8,7 @@ import {
   Loader2,
   ShieldCheck,
   ShoppingBag,
+  Store,
   Target,
   TrendingDown,
   TrendingUp,
@@ -27,6 +28,7 @@ import {
   renderTrenDesemberSlideJpg,
   renderTrenDesemberYoySlideJpg,
   renderWeeklySmtSlideJpg,
+  renderWeeklyStoreSlideJpg,
   type DownloadSlideKey,
 } from '../utils/downloadReportSlides';
 import {
@@ -119,8 +121,8 @@ const TAB_ITEMS: TabMeta[] = [
   {
     key: 'weekly_smt',
     indexLabel: '08',
-    title: 'Weekly SMT',
-    subtitle: 'Pencapaian Mingguan vs Target Berjalan, 5 Dept Nol & Kamus Dept',
+    title: 'Weekly',
+    subtitle: '08A Weekly SMT · 08B Weekly Store (Des 2026 vs Des 2025)',
     icon: CalendarCheck,
   },
 ];
@@ -198,10 +200,17 @@ const EXPORT_SLIDES: ExportSlideMeta[] = [
   },
   {
     key: 'weekly_smt',
-    indexLabel: '08',
+    indexLabel: '08A',
     title: 'Weekly SMT',
     subtitle: 'Penjualan Mingguan SMT (Nett), 5 Dept Belum Terjual & Kamus Departemen',
-    filePrefix: '08-Weekly-SMT',
+    filePrefix: '08A-Weekly-SMT',
+  },
+  {
+    key: 'weekly_store',
+    indexLabel: '08B',
+    title: 'Weekly Store · Des 2026 vs Des 2025',
+    subtitle: 'Perbandingan Store & Departemen, Weekend vs Weekdays, Bertumbuh vs Turun & Sorotan Des 2026',
+    filePrefix: '08B-Weekly-Store-Des2026-vs-Des2025',
   },
 ];
 
@@ -218,6 +227,8 @@ export function DownloadView({ report }: DownloadViewProps) {
   const [activeTab, setActiveTab] = useState<DownloadTabKey>('pencapaian');
   const [smtDeptMode, setSmtDeptMode] = useState<'bottom' | 'top'>('bottom');
   const [trenDesMode, setTrenDesMode] = useState<'summary' | 'sales_movement' | 'yoy_2025_2024'>('summary');
+  const [weeklyMode, setWeeklyMode] = useState<'smt' | 'store'>('smt');
+  const [weeklyStoreDeptFilter, setWeeklyStoreDeptFilter] = useState<'all' | 'growing' | 'declining'>('all');
   const [previews, setPreviews] = useState<Partial<Record<DownloadSlideKey, string>>>({});
   const [renderingKey, setRenderingKey] = useState<DownloadSlideKey | null>(null);
   const [downloadingAll, setDownloadingAll] = useState(false);
@@ -233,7 +244,11 @@ export function DownloadView({ report }: DownloadViewProps) {
           : trenDesMode === 'yoy_2025_2024'
             ? 'tren_desember_yoy'
             : 'tren_desember'
-        : activeTab;
+        : activeTab === 'weekly_smt'
+          ? weeklyMode === 'store'
+            ? 'weekly_store'
+            : 'weekly_smt'
+          : activeTab;
 
   const monthSlug = (report.prevMonthLabel || 'Bulan-Sebelumnya')
     .replace(/\s+/g, '-')
@@ -250,6 +265,7 @@ export function DownloadView({ report }: DownloadViewProps) {
     if (key === 'tren_desember_yoy') return renderTrenDesemberYoySlideJpg(report);
     if (key === 'cluster_2025_2026') return renderCluster2025vs2026SlideJpg(report);
     if (key === 'weekly_smt') return renderWeeklySmtSlideJpg(report);
+    if (key === 'weekly_store') return renderWeeklyStoreSlideJpg(report);
     return renderTrenDesemberSlideJpg(report);
   };
 
@@ -327,6 +343,7 @@ export function DownloadView({ report }: DownloadViewProps) {
   const trenDes = report.trenDesember;
   const cluster2526 = report.cluster2025vs2026;
   const weeklySmt = report.weeklySmt;
+  const weeklyStore = report.weeklyStore;
   const isSmtBottom = smtDeptMode === 'bottom';
   const activeFrequentList = smtByDept
     ? isSmtBottom
@@ -380,7 +397,9 @@ export function DownloadView({ report }: DownloadViewProps) {
             : activeTab === 'cluster_2025_2026'
               ? cluster2526?.insights || []
               : activeTab === 'weekly_smt'
-                ? weeklyInsights
+                ? weeklyMode === 'store'
+                  ? weeklyStore?.insights || []
+                  : weeklyInsights
                 : activeTab === 'tren_desember'
                   ? trenDesMode === 'yoy_2025_2024'
                     ? trenDes?.yoyComparison?.conclusions || []
@@ -401,7 +420,9 @@ export function DownloadView({ report }: DownloadViewProps) {
             : activeTab === 'cluster_2025_2026'
               ? cluster2526?.reviews || []
               : activeTab === 'weekly_smt'
-                ? weeklyReviews
+                ? weeklyMode === 'store'
+                  ? weeklyStore?.reviews || []
+                  : weeklyReviews
                 : activeTab === 'tren_desember'
                   ? trenDesMode === 'yoy_2025_2024'
                     ? trenDes?.yoyComparison?.insights || []
@@ -902,6 +923,38 @@ export function DownloadView({ report }: DownloadViewProps) {
                 </button>
               </div>
             )}
+            {activeTab === 'weekly_smt' && (
+              <div
+                role="group"
+                aria-label="Pilih slide Weekly"
+                className="inline-flex flex-wrap items-center p-1 rounded-xl bg-white/75 border border-white/80 shadow-xs"
+              >
+                <button
+                  type="button"
+                  onClick={() => setWeeklyMode('smt')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                    weeklyMode === 'smt'
+                      ? 'bg-[#1E4B6B] text-white shadow-xs'
+                      : 'text-stone-700 hover:bg-white'
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  <span>08A · Weekly SMT</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWeeklyMode('store')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                    weeklyMode === 'store'
+                      ? 'bg-[#0E8A6D] text-white shadow-xs'
+                      : 'text-stone-700 hover:bg-white'
+                  }`}
+                >
+                  <Store className="h-3.5 w-3.5" />
+                  <span>08B · Weekly Store</span>
+                </button>
+              </div>
+            )}
             <span className="text-xs font-semibold text-stone-600 tabular-nums">
               Template Resmi Spark 2027 · 1920 × 1080 px
             </span>
@@ -1341,6 +1394,295 @@ export function DownloadView({ report }: DownloadViewProps) {
           </div>
         )}
 
+        {/* Interactive Breakdown specifically for Tab 08B: Weekly Store (Des 2026 vs Des 2025) */}
+        {activeTab === 'weekly_smt' && weeklyMode === 'store' && weeklyStore && weeklyStore.hasData && (() => {
+          const filteredDepts =
+            weeklyStoreDeptFilter === 'growing'
+              ? weeklyStore.growingDepts
+              : weeklyStoreDeptFilter === 'declining'
+                ? weeklyStore.decliningDepts
+                : weeklyStore.departments;
+
+          return (
+            <div className="relative z-10 space-y-5 pt-4 border-t border-white/55">
+              {/* 1. Store & Weekend vs Weekdays Summary */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="rounded-2xl bg-white/80 border border-white/85 p-4 space-y-1">
+                  <div className="text-[11.5px] font-semibold text-stone-600">
+                    Store Nett · {weeklyStore.dateRangeLabel} 2026
+                  </div>
+                  <div className="text-lg font-extrabold text-[#1D2B45] tabular-nums">
+                    {formatRupiahCompact(weeklyStore.storeSales2026)}
+                  </div>
+                  <div className="text-[11.5px] font-bold tabular-nums">
+                    <span className={weeklyStore.storeGrowthPct >= 0 ? 'text-[#0E8A6D]' : 'text-[#DC2626]'}>
+                      {fmtSignedPct1(weeklyStore.storeGrowthPct)}
+                    </span>
+                    <span className="text-stone-500 font-medium">
+                      {' '}· vs Des 2025 {formatRupiahCompact(weeklyStore.storeSales2025)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-white/80 border border-white/85 p-4 space-y-1">
+                  <div className="text-[11.5px] font-semibold text-stone-600">
+                    Weekdays (Sen–Jum · {weeklyStore.weekdays.days2026} hr)
+                  </div>
+                  <div className="text-lg font-extrabold text-[#1E4B6B] tabular-nums">
+                    {formatRupiahCompact(weeklyStore.weekdays.avgPerDay2026)}/hr
+                  </div>
+                  <div className="text-[11.5px] font-bold tabular-nums">
+                    <span className={weeklyStore.weekdays.avgGrowthPct >= 0 ? 'text-[#0E8A6D]' : 'text-[#DC2626]'}>
+                      Avg {fmtSignedPct1(weeklyStore.weekdays.avgGrowthPct)}
+                    </span>
+                    <span className="text-stone-500 font-medium">
+                      {' '}· Share {formatPercentId(weeklyStore.weekdays.share2025Pct)} → {formatPercentId(weeklyStore.weekdays.share2026Pct)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-white/80 border border-white/85 p-4 space-y-1">
+                  <div className="text-[11.5px] font-semibold text-stone-600">
+                    Weekend (Sab–Min · {weeklyStore.weekend.days2026} hr)
+                  </div>
+                  <div className="text-lg font-extrabold text-[#B45309] tabular-nums">
+                    {formatRupiahCompact(weeklyStore.weekend.avgPerDay2026)}/hr
+                  </div>
+                  <div className="text-[11.5px] font-bold tabular-nums">
+                    <span className={weeklyStore.weekend.avgGrowthPct >= 0 ? 'text-[#0E8A6D]' : 'text-[#DC2626]'}>
+                      Avg {fmtSignedPct1(weeklyStore.weekend.avgGrowthPct)}
+                    </span>
+                    <span className="text-stone-500 font-medium">
+                      {' '}· Share {formatPercentId(weeklyStore.weekend.share2025Pct)} → {formatPercentId(weeklyStore.weekend.share2026Pct)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-white/80 border border-white/85 p-4 space-y-1">
+                  <div className="text-[11.5px] font-semibold text-stone-600">
+                    Departemen ({weeklyStore.totalDepts} Aktif)
+                  </div>
+                  <div className="text-lg font-extrabold tabular-nums">
+                    <span className="text-[#0E8A6D]">{weeklyStore.growingCount} Bertumbuh</span>
+                    <span className="text-stone-400 mx-1.5">·</span>
+                    <span className="text-[#DC2626]">{weeklyStore.decliningCount} Turun</span>
+                  </div>
+                  <div className="text-[11.5px] text-stone-600 tabular-nums truncate">
+                    Furniture {formatPercentId(weeklyStore.furnitureShare2026Pct)} · Aksesoris {formatPercentId(weeklyStore.aksesorisShare2026Pct)}
+                  </div>
+                </div>
+              </div>
+
+              {/* 2. Pergerakan Weekend vs Weekdays (Des 2026 vs Des 2025) */}
+              <div className="rounded-2xl bg-white/80 border border-white/85 p-4 sm:p-5 space-y-3">
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-[#1D2B45]">
+                    Pergerakan Perbandingan Sales Weekend & Weekdays ({weeklyStore.dateRangeLabel})
+                  </h3>
+                  <p className="text-xs text-stone-600">
+                    Perbandingan periode tanggal setara ({weeklyStore.dateRangeLabel} 2026 vs 2025) beserta acuan penuh Desember 2025 (Nett ex-PPN).
+                  </p>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-stone-200/80 text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                        <th className="py-2 pr-3">Kelompok Hari</th>
+                        <th className="py-2 px-2.5 text-right">Des 2025 ({weeklyStore.dateRangeLabel})</th>
+                        <th className="py-2 px-2.5 text-right">Des 2026 ({weeklyStore.dateRangeLabel})</th>
+                        <th className="py-2 px-2.5 text-right">Avg/Hari 2025</th>
+                        <th className="py-2 px-2.5 text-right">Avg/Hari 2026</th>
+                        <th className="py-2 px-2.5 text-right">Growth Avg</th>
+                        <th className="py-2 pl-2.5 text-right">Acuan Full Des 2025</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-200/60 text-xs tabular-nums">
+                      {[
+                        { label: 'Weekdays (Sen–Jum)', row: weeklyStore.weekdays },
+                        { label: 'Weekend (Sab–Min)', row: weeklyStore.weekend },
+                      ].map(({ label, row }) => (
+                        <tr key={label} className="hover:bg-white/70">
+                          <td className="py-2.5 pr-3 font-bold text-[#1D2B45] whitespace-nowrap">
+                            {label}
+                          </td>
+                          <td className="py-2.5 px-2.5 text-right text-stone-700 whitespace-nowrap">
+                            {formatRupiahCompact(row.total2025)} ({row.days2025} hr · {formatPercentId(row.share2025Pct)})
+                          </td>
+                          <td className="py-2.5 px-2.5 text-right font-bold text-[#1D2B45] whitespace-nowrap">
+                            {formatRupiahCompact(row.total2026)} ({row.days2026} hr · {formatPercentId(row.share2026Pct)})
+                          </td>
+                          <td className="py-2.5 px-2.5 text-right text-stone-700 whitespace-nowrap">
+                            {formatRupiahCompact(row.avgPerDay2025)}
+                          </td>
+                          <td className="py-2.5 px-2.5 text-right font-bold text-[#1D2B45] whitespace-nowrap">
+                            {formatRupiahCompact(row.avgPerDay2026)}
+                          </td>
+                          <td
+                            className={`py-2.5 px-2.5 text-right font-extrabold whitespace-nowrap ${
+                              row.avgGrowthPct >= 0 ? 'text-[#0E8A6D]' : 'text-[#DC2626]'
+                            }`}
+                          >
+                            {fmtSignedPct1(row.avgGrowthPct)}
+                          </td>
+                          <td className="py-2.5 pl-2.5 text-right text-stone-600 whitespace-nowrap">
+                            {formatRupiahCompact(row.fullDes2025AvgPerDay)}/hr ({formatPercentId(row.fullDes2025SharePct)})
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* 3. Apa yang Menonjol di Desember 2026 dibanding Desember 2025 */}
+              <div className="space-y-3">
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-[#1D2B45]">
+                    Apa yang Menonjol di Desember 2026 dibanding Desember 2025
+                  </h3>
+                  <p className="text-xs text-stone-600">
+                    Sorotan utama pergerakan kategori, pola hari, produk pendorong terbesar, dan fokus pemulihan.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {weeklyStore.highlights.map((item) => (
+                    <div
+                      key={item.id}
+                      className="rounded-2xl bg-white/80 border border-white/85 p-4 space-y-1.5"
+                    >
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <span className="text-xs font-extrabold text-[#1D2B45]">{item.title}</span>
+                        <span
+                          className={`text-xs font-extrabold tabular-nums ${
+                            item.category === 'positif'
+                              ? 'text-[#0E8A6D]'
+                              : item.category === 'perhatian'
+                                ? 'text-[#DC2626]'
+                                : item.category === 'produk'
+                                  ? 'text-[#B45309]'
+                                  : 'text-[#1E4B6B]'
+                          }`}
+                        >
+                          {item.metric}
+                        </span>
+                      </div>
+                      <p className="text-[12.5px] leading-relaxed text-stone-700">{item.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 4. Departemen Bertumbuh vs Tidak Bertumbuh */}
+              <div className="rounded-2xl bg-white/80 border border-white/85 p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm sm:text-base font-bold text-[#1D2B45]">
+                      Perbandingan Departemen: Desember 2026 vs Desember 2025
+                    </h3>
+                    <p className="text-xs text-stone-600">
+                      Pemetaan kode konsep 2025 → 2026 mengikuti tabel resmi Migrasi & Luasan (Nett ex-PPN).
+                    </p>
+                  </div>
+
+                  <div
+                    role="group"
+                    aria-label="Filter status pertumbuhan departemen"
+                    className="inline-flex items-center p-1 rounded-xl bg-stone-100/90 border border-stone-200/80"
+                  >
+                    {(
+                      [
+                        { id: 'all', label: `Semua (${weeklyStore.totalDepts})` },
+                        { id: 'growing', label: `Bertumbuh (${weeklyStore.growingCount})` },
+                        { id: 'declining', label: `Tidak Bertumbuh (${weeklyStore.decliningCount})` },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setWeeklyStoreDeptFilter(opt.id)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                          weeklyStoreDeptFilter === opt.id
+                            ? opt.id === 'growing'
+                              ? 'bg-[#0E8A6D] text-white'
+                              : opt.id === 'declining'
+                                ? 'bg-[#DC2626] text-white'
+                                : 'bg-[#1E4B6B] text-white'
+                            : 'text-stone-700 hover:bg-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-stone-200/80 text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                        <th className="py-2 pr-3">Departemen (2026 ← 2025)</th>
+                        <th className="py-2 px-2.5 text-right">Des 2025</th>
+                        <th className="py-2 px-2.5 text-right">Des 2026</th>
+                        <th className="py-2 px-2.5 text-right">Selisih</th>
+                        <th className="py-2 px-2.5 text-right">Growth %</th>
+                        <th className="py-2 pl-2.5 text-right">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-stone-200/60 text-xs tabular-nums">
+                      {filteredDepts.map((d) => (
+                        <tr
+                          key={d.deptCode}
+                          className={d.isGrowing ? 'bg-emerald-50/45 hover:bg-emerald-50/80' : 'hover:bg-white/70'}
+                        >
+                          <td className="py-2 pr-3 font-bold text-[#1D2B45] whitespace-nowrap">
+                            <span>{d.deptCode}</span>
+                            <span className="text-stone-400 mx-1">·</span>
+                            <span>{d.deptName}</span>
+                            {d.oldCodeLabel && d.oldCodeLabel !== d.deptCode && (
+                              <span className="text-[11px] font-medium text-stone-500 ml-1">
+                                ({d.oldCodeLabel})
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2 px-2.5 text-right text-stone-600 whitespace-nowrap">
+                            {formatRupiahCompact(d.sales2025)}
+                          </td>
+                          <td className="py-2 px-2.5 text-right font-bold text-[#1D2B45] whitespace-nowrap">
+                            {formatRupiahCompact(d.sales2026)}
+                          </td>
+                          <td
+                            className={`py-2 px-2.5 text-right font-bold whitespace-nowrap ${
+                              d.isGrowing ? 'text-[#0E8A6D]' : 'text-[#DC2626]'
+                            }`}
+                          >
+                            {d.diffRp > 0 ? '+' : ''}
+                            {formatRupiahCompact(d.diffRp)}
+                          </td>
+                          <td
+                            className={`py-2 px-2.5 text-right font-extrabold whitespace-nowrap ${
+                              d.isGrowing ? 'text-[#0E8A6D]' : 'text-[#DC2626]'
+                            }`}
+                          >
+                            {fmtSignedPct1(d.growthPct)}
+                          </td>
+                          <td
+                            className={`py-2 pl-2.5 text-right font-bold whitespace-nowrap ${
+                              d.isGrowing ? 'text-[#0E8A6D]' : 'text-[#DC2626]'
+                            }`}
+                          >
+                            {d.isGrowing ? 'Bertumbuh' : 'Tidak Bertumbuh'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Scannable Insight & Review Prose */}
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4 border-t border-white/55">
           <div className="space-y-2.5">
@@ -1348,7 +1690,9 @@ export function DownloadView({ report }: DownloadViewProps) {
               {activeTab === 'cluster_2025_2026'
                 ? 'Kesimpulan Departemen 2025 vs 2026'
                 : activeTab === 'weekly_smt'
-                  ? 'Ringkasan Weekly SMT'
+                  ? weeklyMode === 'store'
+                    ? 'Ringkasan Weekly Store (Des 2026 vs Des 2025)'
+                    : 'Ringkasan Weekly SMT'
                   : activeTab === 'tren_desember'
                     ? trenDesMode === 'yoy_2025_2024'
                       ? 'Kesimpulan Tren Desember 2025 vs 2024'
@@ -1366,7 +1710,9 @@ export function DownloadView({ report }: DownloadViewProps) {
               {activeTab === 'cluster_2025_2026'
                 ? 'Strategi & Tindak Lanjut Cluster'
                 : activeTab === 'weekly_smt'
-                  ? 'Tindak Lanjut Mingguan SMT'
+                  ? weeklyMode === 'store'
+                    ? 'Tindak Lanjut Weekly Store'
+                    : 'Tindak Lanjut Mingguan SMT'
                   : activeTab === 'tren_desember'
                     ? trenDesMode === 'yoy_2025_2024'
                       ? 'Insight & Fokus Strategi Tindak Lanjut'

@@ -185,10 +185,12 @@ export function Compare2025vs2026View({ data, onRefreshSync }: Compare2025vs2026
   }, [ytdSnapshot, data]);
 
   const storeGrowthPct = useMemo(() => {
-    const s25 = ytdSnapshot?.storeSales2025 ?? data?.storeSales2025 ?? 0;
-    const s26 = ytdSnapshot?.storeSales2026 ?? data?.storeSales2026 ?? 0;
+    const s25 =
+      activeSnapshot?.storeSales2025 ?? ytdSnapshot?.storeSales2025 ?? data?.storeSales2025 ?? 0;
+    const s26 =
+      activeSnapshot?.storeSales2026 ?? ytdSnapshot?.storeSales2026 ?? data?.storeSales2026 ?? 0;
     return s25 > 0 ? ((s26 - s25) / s25) * 100 : 0;
-  }, [ytdSnapshot, data]);
+  }, [activeSnapshot, ytdSnapshot, data]);
 
   const growthRangeLabel = useMemo(() => {
     const MONTHS_SHORT: Record<number, string> = {
@@ -313,25 +315,44 @@ export function Compare2025vs2026View({ data, onRefreshSync }: Compare2025vs2026
             Kolom 2: Perubahan Luas Area
             Kolom 3: Prod. SQM 2025 vs 2026 */}
         <div className="relative z-10 flex flex-col gap-1.5 py-2 border-y border-stone-900/10">
-          {/* Kolom 1: Pencapaian */}
-          <div className="flex flex-col items-start gap-0.5 px-3 py-1.5 rounded-xl bg-white/65 border border-white/80 text-left">
-            <span className="text-[11px] sm:text-xs font-bold text-[#1D2B45]">
-              Pencapaian
-            </span>
-            <div className="flex flex-wrap items-baseline justify-start gap-x-1.5 gap-y-0.5 tabular-nums text-left">
-              <span className="text-xs sm:text-sm font-extrabold">
-                <span className={getAchColor(activeSnapshot.storeAch2025Pct)}>
-                  {formatPercentId(activeSnapshot.storeAch2025Pct)}
-                </span>
-                <span className="text-stone-400 font-semibold mx-1">vs</span>
-                <span className={getAchColor(activeSnapshot.storeAch2026Pct)}>
-                  {formatPercentId(activeSnapshot.storeAch2026Pct)}
-                </span>
+          {/* Kolom 1: Pencapaian | Growth Store */}
+          <div className="flex items-stretch justify-start gap-3 sm:gap-4 px-3 py-1.5 rounded-xl bg-white/65 border border-white/80 text-left">
+            <div className="flex flex-col items-start justify-center gap-0.5 min-w-0">
+              <span className="text-[11px] sm:text-xs font-bold text-[#1D2B45]">
+                Pencapaian
               </span>
-              <span className="text-[10px] sm:text-[11px] text-stone-600 font-medium">
-                · {formatRupiahCompact(activeSnapshot.storeSales2025)} vs{' '}
-                {formatRupiahCompact(activeSnapshot.storeSales2026)}
+              <div className="flex flex-wrap items-baseline justify-start gap-x-1.5 gap-y-0.5 tabular-nums text-left">
+                <span className="text-xs sm:text-sm font-extrabold">
+                  <span className={getAchColor(activeSnapshot.storeAch2025Pct)}>
+                    {formatPercentId(activeSnapshot.storeAch2025Pct)}
+                  </span>
+                  <span className="text-stone-400 font-semibold mx-1">vs</span>
+                  <span className={getAchColor(activeSnapshot.storeAch2026Pct)}>
+                    {formatPercentId(activeSnapshot.storeAch2026Pct)}
+                  </span>
+                </span>
+                <span className="text-[10px] sm:text-[11px] text-stone-600 font-medium">
+                  · {formatRupiahCompact(activeSnapshot.storeSales2025)} vs{' '}
+                  {formatRupiahCompact(activeSnapshot.storeSales2026)}
+                </span>
+              </div>
+            </div>
+
+            <div
+              aria-hidden="true"
+              className="w-[1.5px] self-stretch shrink-0 bg-gradient-to-b from-transparent via-white to-transparent drop-shadow-[0_0_1.5px_rgba(29,43,69,0.24)]"
+            />
+
+            <div className="flex flex-col items-start justify-center gap-0.5 shrink-0">
+              <span className="text-[11px] sm:text-xs font-bold text-[#1D2B45]">
+                Growth
               </span>
+              <div className="flex items-baseline gap-1.5 text-xs sm:text-sm font-extrabold tabular-nums whitespace-nowrap">
+                <span className="text-[#1E4B6B]">Store</span>
+                <span className={storeGrowthPct >= 0 ? 'text-[#0E8A6D]' : 'text-[#DC2626]'}>
+                  {formatSignedPct(storeGrowthPct)}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -519,14 +540,8 @@ export function Compare2025vs2026View({ data, onRefreshSync }: Compare2025vs2026
 
         <div className="relative z-10">
           <h2 className="text-[15px] font-semibold text-[#1D293B] leading-snug">
-            Growth
+            Growth Departemen
           </h2>
-          <div className="mt-1 flex flex-wrap items-baseline gap-2.5 text-[20px] font-extrabold leading-none tracking-tight tabular-nums whitespace-nowrap">
-            <span className="text-[#1E4B6B]">Store</span>
-            <span className={storeGrowthPct >= 0 ? 'text-[#369E83]' : 'text-[#DC2626]'}>
-              {formatSignedPct(storeGrowthPct)}
-            </span>
-          </div>
         </div>
 
         <div className="relative z-10 w-full">

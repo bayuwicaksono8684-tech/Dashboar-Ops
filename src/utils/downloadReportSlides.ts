@@ -11,7 +11,8 @@ export type DownloadSlideKey =
   | 'tren_desember_sales'
   | 'tren_desember_yoy'
   | 'cluster_2025_2026'
-  | 'weekly_smt';
+  | 'weekly_smt'
+  | 'weekly_store';
 
 const SLIDE_W = 1920;
 const SLIDE_H = 1080;
@@ -3952,8 +3953,534 @@ export async function renderWeeklySmtSlideJpg(
   return canvas.toDataURL('image/jpeg', 0.94);
 }
 
+// ============================================================================
+// SLIDE 08B: WEEKLY STORE — DESEMBER 2026 VS DESEMBER 2025
+// ============================================================================
+export async function renderWeeklyStoreSlideJpg(
+  report: DownloadReportPayload
+): Promise<string> {
+  const ws = report.weeklyStore;
+  const subTitle = ws?.hasData
+    ? `Periode Setara ${ws.dateRangeLabel} · Store & Departemen (Nett ex-PPN) · Weekend vs Weekdays · Bertumbuh vs Tidak Bertumbuh`
+    : 'Perbandingan Sales Desember 2026 vs Desember 2025 (Store, Departemen, Weekend & Weekdays)';
 
+  const { canvas, ctx } = await createBaseSlideCanvas(
+    'Weekly Store · Des 2026 vs Des 2025',
+    subTitle,
+    { titleFontSize: 34 }
+  );
 
+  if (!ws || !ws.hasData) {
+    drawCard(ctx, 46, 200, 1828, 720, 20, '#FFFFFF', BORDER_SOFT);
+    ctx.fillStyle = SLATE_MUTED;
+    ctx.font = `700 22px ${FONT_FAMILY}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(
+      'Data Weekly Store belum tersedia. Klik Sinkronisasi Data untuk memuat data WEEKLY & TREN DESEMBER.',
+      SLIDE_W / 2,
+      560
+    );
+    return canvas.toDataURL('image/jpeg', 0.94);
+  }
 
+  const fmtSignedRp = (v: number): string => {
+    const sign = v > 0 ? '+' : '';
+    return `${sign}${fmtRpShort(v)}`;
+  };
+  const fmtSignedUltra = (v: number): string => {
+    const sign = v > 0 ? '+' : v < 0 ? '-' : '';
+    return `${sign}${fmtRpUltra(Math.abs(v))}`;
+  };
 
+  // 1. TOP 4 KPI STRIP (y = 172, h = 104, gap = 14)
+  const kpiY = 172;
+  const kpiH = 104;
+  const kpiGap = 14;
+  const kpiW = (1828 - kpiGap * 3) / 4;
 
+  const topGrow = ws.growingDepts[0];
+  const deepestDrop = [...ws.decliningDepts].sort((a, b) => a.diffRp - b.diffRp)[0];
+
+  drawKpiCard(ctx, 46, kpiY, kpiW, kpiH, {
+    label: `Store Nett (${ws.dateRangeLabel} 2026)`,
+    value: `${fmtRpShort(ws.storeSales2026)} (${fmtSignedPct(ws.storeGrowthPct)})`,
+    sub: `vs Des 2025 ${fmtRpShort(ws.storeSales2025)} · Gap ${fmtSignedRp(ws.storeDiffRp)}`,
+    accent: ws.storeGrowthPct >= 0 ? EMERALD : CRIMSON,
+    subColor: ws.storeDiffRp >= 0 ? EMERALD : CRIMSON,
+    highlightBg: true,
+  });
+
+  drawKpiCard(ctx, 46 + (kpiW + kpiGap), kpiY, kpiW, kpiH, {
+    label: `Weekdays · Rata-Rata Harian (${ws.weekdays.days2026} hr)`,
+    value: `${fmtRpShort(ws.weekdays.avgPerDay2026)}/hr (${fmtSignedPct(ws.weekdays.avgGrowthPct)})`,
+    sub: `Total ${fmtRpShort(ws.weekdays.total2026)} (${fmtPct(ws.weekdays.share2026Pct)}) vs 2025 ${fmtRpShort(ws.weekdays.avgPerDay2025)}/hr`,
+    accent: ROYAL,
+    subColor: ws.weekdays.avgGrowthPct >= 0 ? EMERALD : SLATE_TEXT,
+  });
+
+  drawKpiCard(ctx, 46 + (kpiW + kpiGap) * 2, kpiY, kpiW, kpiH, {
+    label: `Weekend · Rata-Rata Harian (${ws.weekend.days2026} hr)`,
+    value: `${fmtRpShort(ws.weekend.avgPerDay2026)}/hr (${fmtSignedPct(ws.weekend.avgGrowthPct)})`,
+    sub: `Total ${fmtRpShort(ws.weekend.total2026)} (${fmtPct(ws.weekend.share2026Pct)}) vs 2025 ${fmtRpShort(ws.weekend.avgPerDay2025)}/hr`,
+    accent: AMBER,
+    subColor: ws.weekend.avgGrowthPct >= 0 ? EMERALD : CRIMSON,
+  });
+
+  drawKpiCard(ctx, 46 + (kpiW + kpiGap) * 3, kpiY, kpiW, kpiH, {
+    label: `Status Departemen (${ws.totalDepts} Dept Aktif)`,
+    value: `${ws.growingCount} Bertumbuh · ${ws.decliningCount} Turun`,
+    sub: `${topGrow ? `Tumbuh: ${topGrow.deptCode} ${fmtSignedPct(topGrow.growthPct)}` : 'Belum ada tumbuh'}${deepestDrop ? ` · Turun: ${deepestDrop.deptCode} ${fmtSignedRp(deepestDrop.diffRp)}` : ''}`,
+    accent: ws.growingCount > 0 ? EMERALD : CRIMSON,
+    subColor: SLATE_TEXT,
+  });
+
+  // 2. MAIN 2-COLUMN BODY (y = 290..958, h = 668)
+  const bodyY = 290;
+  const bodyH = 668;
+  const leftX = 46;
+  const leftW = 966;
+  const rightX = leftX + leftW + 16; // 1028
+  const rightW = 1874 - rightX; // 846
+
+  // =========================================================================
+  // LEFT TOP CARD: PERGERAKAN HARIAN & WEEKEND VS WEEKDAYS (h = 336)
+  // =========================================================================
+  const chartCardH = 336;
+  drawCard(ctx, leftX, bodyY, leftW, chartCardH, 18, '#FFFFFF', BORDER_SOFT);
+
+  // Card Title + Legend
+  ctx.fillStyle = NAVY;
+  ctx.font = `800 16px ${FONT_FAMILY}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`Pergerakan Sales Harian & Weekend vs Weekdays (${ws.dateRangeLabel})`, leftX + 20, bodyY + 26);
+
+  // Legend on top-right
+  const legY = bodyY + 26;
+  const drawLegItem = (x: number, color: string, label: string) => {
+    drawRoundRect(ctx, x, legY - 5, 11, 11, 3);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.fillStyle = SLATE_TEXT;
+    ctx.font = `700 11px ${FONT_FAMILY}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(label, x + 15, legY);
+  };
+  drawLegItem(leftX + 592, '#94A3B8', 'Des 2025');
+  drawLegItem(leftX + 674, ROYAL, 'Des 2026 (WD)');
+  drawLegItem(leftX + 784, AMBER, 'Des 2026 (WE)');
+
+  // Plot Area
+  const plotX = leftX + 58;
+  const plotY = bodyY + 52;
+  const plotW = leftW - 78;
+  const plotH = 192;
+  const days = ws.dailyPoints;
+  const maxDayVal = Math.max(
+    50_000_000,
+    ...days.flatMap((d) => [d.sales2025, d.sales2026])
+  );
+  const yMax = Math.ceil(maxDayVal / 50_000_000) * 50_000_000;
+
+  // Horizontal Gridlines
+  for (let g = 0; g <= 4; g++) {
+    const gy = plotY + plotH - (g / 4) * plotH;
+    ctx.strokeStyle = g === 0 ? '#CBD5E1' : '#E2E8F0';
+    ctx.lineWidth = g === 0 ? 1.2 : 0.8;
+    ctx.beginPath();
+    ctx.moveTo(plotX, gy);
+    ctx.lineTo(plotX + plotW, gy);
+    ctx.stroke();
+
+    ctx.fillStyle = SLATE_MUTED;
+    ctx.font = `600 10.5px ${FONT_FAMILY}`;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(fmtRpUltra((yMax * g) / 4), plotX - 8, gy);
+  }
+
+  // Grouped Bars for each day
+  const nDays = Math.max(1, days.length);
+  const slotW = plotW / nDays;
+  const barW = Math.min(20, Math.max(7, slotW * 0.34));
+  const barGap = Math.max(2, Math.min(4, slotW * 0.06));
+
+  days.forEach((pt, idx) => {
+    const sx = plotX + idx * slotW;
+    const centerX = sx + slotW / 2;
+
+    // Subtle Weekend highlight band (for Weekend 2026)
+    if (pt.isWeekend2026) {
+      drawRoundRect(ctx, sx + 2, plotY, slotW - 4, plotH, 6);
+      ctx.fillStyle = 'rgba(254, 243, 199, 0.55)';
+      ctx.fill();
+    }
+
+    // Bar 2025 (left)
+    const h25 = Math.max(2, (pt.sales2025 / yMax) * plotH);
+    const x25 = centerX - barGap / 2 - barW;
+    const y25 = plotY + plotH - h25;
+    drawRoundRect(ctx, x25, y25, barW, h25, { tl: 4, tr: 4, br: 0, bl: 0 });
+    ctx.fillStyle = pt.isWeekend2025 ? '#64748B' : '#CBD5E1';
+    ctx.fill();
+
+    // Bar 2026 (right)
+    const h26 = Math.max(2, (pt.sales2026 / yMax) * plotH);
+    const x26 = centerX + barGap / 2;
+    const y26 = plotY + plotH - h26;
+    drawRoundRect(ctx, x26, y26, barW, h26, { tl: 4, tr: 4, br: 0, bl: 0 });
+    ctx.fillStyle = pt.isWeekend2026 ? AMBER : ROYAL;
+    ctx.fill();
+
+    // Compact value label above 2026 bar (when readable)
+    if (nDays <= 16 && pt.sales2026 > 0) {
+      ctx.fillStyle = pt.isWeekend2026 ? '#B45309' : NAVY;
+      ctx.font = `800 9.5px ${FONT_FAMILY}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(fmtRpUltra(pt.sales2026), x26 + barW / 2, Math.max(plotY + 10, y26 - 3));
+    }
+
+    // X-axis Day number & DOW tags
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = pt.isWeekend2026 ? '#B45309' : NAVY;
+    ctx.font = `800 11px ${FONT_FAMILY}`;
+    ctx.fillText(pt.label, centerX, plotY + plotH + 5);
+
+    if (nDays <= 18) {
+      ctx.fillStyle = pt.isWeekend2026 ? '#B45309' : SLATE_MUTED;
+      ctx.font = `700 9.5px ${FONT_FAMILY}`;
+      ctx.fillText(pt.dow2026, centerX, plotY + plotH + 19);
+    }
+  });
+
+  // Bottom WD vs WE Summary Strip inside Left Top Card
+  const stripY = bodyY + chartCardH - 50;
+  const stripH = 38;
+  const halfW = (leftW - 48) / 2;
+
+  // Weekdays summary pill-box (clean flat tint)
+  drawRoundRect(ctx, leftX + 18, stripY, halfW, stripH, 9);
+  ctx.fillStyle = '#F1F5F9';
+  ctx.fill();
+  ctx.strokeStyle = '#CBD5E1';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = NAVY;
+  ctx.font = `800 11.5px ${FONT_FAMILY}`;
+  ctx.fillText(`WEEKDAYS (${ws.weekdays.days2026}h vs ${ws.weekdays.days2025}h)`, leftX + 30, stripY + 13);
+  ctx.fillStyle = SLATE_TEXT;
+  ctx.font = `700 11px ${FONT_FAMILY}`;
+  ctx.fillText(
+    `2025 ${fmtRpShort(ws.weekdays.total2025)} → 2026 ${fmtRpShort(ws.weekdays.total2026)}`,
+    leftX + 30,
+    stripY + 28
+  );
+  ctx.textAlign = 'right';
+  ctx.fillStyle = ws.weekdays.avgGrowthPct >= 0 ? EMERALD : CRIMSON;
+  ctx.font = `800 12.5px ${FONT_FAMILY}`;
+  ctx.fillText(`Avg ${fmtSignedPct(ws.weekdays.avgGrowthPct)}`, leftX + 18 + halfW - 12, stripY + 13);
+  ctx.fillStyle = ROYAL;
+  ctx.font = `700 10.5px ${FONT_FAMILY}`;
+  ctx.fillText(
+    `Share ${fmtPct(ws.weekdays.share2025Pct)} → ${fmtPct(ws.weekdays.share2026Pct)}`,
+    leftX + 18 + halfW - 12,
+    stripY + 28
+  );
+
+  // Weekend summary box
+  const weBoxX = leftX + 18 + halfW + 12;
+  drawRoundRect(ctx, weBoxX, stripY, halfW, stripH, 9);
+  ctx.fillStyle = '#FFFBEB';
+  ctx.fill();
+  ctx.strokeStyle = '#FDE68A';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#92400E';
+  ctx.font = `800 11.5px ${FONT_FAMILY}`;
+  ctx.fillText(`WEEKEND (${ws.weekend.days2026}h vs ${ws.weekend.days2025}h)`, weBoxX + 12, stripY + 13);
+  ctx.fillStyle = SLATE_TEXT;
+  ctx.font = `700 11px ${FONT_FAMILY}`;
+  ctx.fillText(
+    `2025 ${fmtRpShort(ws.weekend.total2025)} → 2026 ${fmtRpShort(ws.weekend.total2026)}`,
+    weBoxX + 12,
+    stripY + 28
+  );
+  ctx.textAlign = 'right';
+  ctx.fillStyle = ws.weekend.avgGrowthPct >= 0 ? EMERALD : CRIMSON;
+  ctx.font = `800 12.5px ${FONT_FAMILY}`;
+  ctx.fillText(`Avg ${fmtSignedPct(ws.weekend.avgGrowthPct)}`, weBoxX + halfW - 12, stripY + 13);
+  ctx.fillStyle = '#B45309';
+  ctx.font = `700 10.5px ${FONT_FAMILY}`;
+  ctx.fillText(
+    `Share ${fmtPct(ws.weekend.share2025Pct)} → ${fmtPct(ws.weekend.share2026Pct)}`,
+    weBoxX + halfW - 12,
+    stripY + 28
+  );
+
+  // =========================================================================
+  // LEFT BOTTOM CARD: APA YANG MENONJOL DI DESEMBER 2026 VS DESEMBER 2025
+  // =========================================================================
+  const hlY = bodyY + chartCardH + 14;
+  const hlH = bodyH - chartCardH - 14; // 318
+  drawCard(ctx, leftX, hlY, leftW, hlH, 18, '#FFFFFF', BORDER_SOFT);
+
+  drawRoundRect(ctx, leftX + 18, hlY + 14, leftW - 36, 38, 10);
+  ctx.fillStyle = BLUE_SOFT;
+  ctx.fill();
+
+  ctx.fillStyle = NAVY;
+  ctx.font = `800 15.5px ${FONT_FAMILY}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('Apa yang Menonjol di Desember 2026 dibanding Desember 2025', leftX + 32, hlY + 33);
+
+  ctx.fillStyle = ROYAL;
+  ctx.font = `800 11.5px ${FONT_FAMILY}`;
+  ctx.textAlign = 'right';
+  ctx.fillText(
+    `Furniture ${fmtPct(ws.furnitureShare2026Pct)} · Aksesoris ${fmtPct(ws.aksesorisShare2026Pct)}`,
+    leftX + leftW - 30,
+    hlY + 33
+  );
+
+  const hlGridY = hlY + 62;
+  const hlGapX = 12;
+  const hlGapY = 10;
+  const hlItemW = (leftW - 36 - hlGapX) / 2;
+  const hlItemH = (hlH - 76 - hlGapY) / 2; // ~116
+
+  const hlPalette: Record<string, { bg: string; border: string; headerBg: string; accent: string }> = {
+    positif: { bg: '#F0FDF4', border: '#BBF7D0', headerBg: '#DCFCE7', accent: EMERALD },
+    pergeseran: { bg: '#EFF6FF', border: '#BFDBFE', headerBg: '#DBEAFE', accent: ROYAL },
+    produk: { bg: '#FFFBEB', border: '#FDE68A', headerBg: '#FEF3C7', accent: '#B45309' },
+    perhatian: { bg: '#FEF2F2', border: '#FECACA', headerBg: '#FEE2E2', accent: CRIMSON },
+  };
+
+  ws.highlights.slice(0, 4).forEach((item, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const ix = leftX + 18 + col * (hlItemW + hlGapX);
+    const iy = hlGridY + row * (hlItemH + hlGapY);
+    const pal = hlPalette[item.category] || hlPalette.pergeseran;
+
+    drawRoundRect(ctx, ix, iy, hlItemW, hlItemH, 12);
+    ctx.fillStyle = pal.bg;
+    ctx.fill();
+    ctx.strokeStyle = pal.border;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Top mini header strip inside card
+    drawRoundRect(ctx, ix + 1, iy + 1, hlItemW - 2, 29, { tl: 11, tr: 11, br: 0, bl: 0 });
+    ctx.fillStyle = pal.headerBg;
+    ctx.fill();
+
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = NAVY;
+    ctx.font = `800 12px ${FONT_FAMILY}`;
+    ctx.fillText(truncateText(ctx, item.title, hlItemW - 24), ix + 12, iy + 15.5);
+
+    // Metric highlight line
+    ctx.fillStyle = pal.accent;
+    ctx.font = `800 13px ${FONT_FAMILY}`;
+    ctx.fillText(truncateText(ctx, item.metric, hlItemW - 24), ix + 12, iy + 44);
+
+    // Wrapped detail text (max 3 lines)
+    ctx.fillStyle = SLATE_DARK;
+    ctx.font = `600 11px ${FONT_FAMILY}`;
+    ctx.textBaseline = 'top';
+    const dLines = wrapLines(ctx, item.detail, hlItemW - 24, 3);
+    dLines.forEach((ln, li) => {
+      ctx.fillText(ln, ix + 12, iy + 57 + li * 16.5);
+    });
+  });
+
+  // =========================================================================
+  // RIGHT FULL-HEIGHT CARD: PERBANDINGAN DEPARTEMEN (BERTUMBUH VS TURUN)
+  // =========================================================================
+  drawCard(ctx, rightX, bodyY, rightW, bodyH, 18, '#FFFFFF', BORDER_SOFT);
+
+  // Header Banner
+  drawRoundRect(ctx, rightX + 16, bodyY + 14, rightW - 32, 40, 10);
+  ctx.fillStyle = BG_PANEL;
+  ctx.fill();
+  ctx.strokeStyle = BORDER_SOFT;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = NAVY;
+  ctx.font = `800 15px ${FONT_FAMILY}`;
+  ctx.fillText('Perbandingan Departemen · Bertumbuh vs Tidak Bertumbuh', rightX + 28, bodyY + 34);
+
+  // Right status summary
+  ctx.textAlign = 'right';
+  ctx.fillStyle = CRIMSON;
+  ctx.font = `800 12px ${FONT_FAMILY}`;
+  const dropTxt = `${ws.decliningCount} Turun`;
+  ctx.fillText(dropTxt, rightX + rightW - 28, bodyY + 34);
+  const dropW = ctx.measureText(dropTxt).width;
+  ctx.fillStyle = SLATE_MUTED;
+  ctx.fillText(' · ', rightX + rightW - 28 - dropW, bodyY + 34);
+  const sepW = ctx.measureText(' · ').width;
+  ctx.fillStyle = EMERALD;
+  ctx.fillText(`${ws.growingCount} Bertumbuh`, rightX + rightW - 28 - dropW - sepW, bodyY + 34);
+
+  // Table Header
+  const dtX = rightX + 16;
+  const dtW = rightW - 32;
+  const dtHeaderY = bodyY + 62;
+  const dtHeaderH = 30;
+  drawRoundRect(ctx, dtX, dtHeaderY, dtW, dtHeaderH, 7);
+  ctx.fillStyle = NAVY;
+  ctx.fill();
+
+  const dColDeptX = dtX + 12;
+  const dCol25X = dtX + 365;
+  const dCol26X = dtX + 472;
+  const dColDiffX = dtX + 580;
+  const dColBarX = dtX + 596;
+  const dColBarW = 104;
+  const dColPctX = dtX + dtW - 12;
+
+  const dhMid = dtHeaderY + dtHeaderH / 2;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = `800 10.5px ${FONT_FAMILY}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillText('DEPARTEMEN (KODE 26 ← 25)', dColDeptX, dhMid);
+  ctx.textAlign = 'right';
+  ctx.fillText('DES 2025', dCol25X, dhMid);
+  ctx.fillText('DES 2026', dCol26X, dhMid);
+  ctx.fillText('SELISIH', dColDiffX, dhMid);
+  ctx.textAlign = 'center';
+  ctx.fillText('TREN', dColBarX + dColBarW / 2, dhMid);
+  ctx.textAlign = 'right';
+  ctx.fillText('GROWTH', dColPctX, dhMid);
+
+  const dRows = ws.departments;
+  const dStartY = dtHeaderY + dtHeaderH + 4;
+  const dFootH = 36;
+  const dAvailH = bodyY + bodyH - 14 - dFootH - 6 - dStartY;
+  const dRowPitch = dAvailH / Math.max(1, dRows.length);
+  const dFont = dRowPitch >= 25 ? 11.5 : 10.5;
+  const maxAbsPct = Math.max(100, ...dRows.map((d) => Math.min(200, Math.abs(d.growthPct))));
+
+  dRows.forEach((d, idx) => {
+    const ry = dStartY + idx * dRowPitch;
+    const midY = ry + dRowPitch / 2;
+    const isGrow = d.isGrowing;
+
+    // Row background: soft emerald tint for growing depts, zebra slate for declining
+    drawRoundRect(ctx, dtX, ry + 0.5, dtW, Math.max(16, dRowPitch - 1.5), 5);
+    if (isGrow) {
+      ctx.fillStyle = '#ECFDF5';
+    } else {
+      ctx.fillStyle = idx % 2 === 0 ? '#F8FAFC' : '#FFFFFF';
+    }
+    ctx.fill();
+
+    // Dept code tag
+    const tagW = d.deptCode.length > 3 ? 46 : 32;
+    drawRoundRect(ctx, dColDeptX, midY - 8.5, tagW, 17, 4);
+    ctx.fillStyle = isGrow ? EMERALD : NAVY_MID;
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `800 9.5px ${FONT_FAMILY}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(d.deptCode, dColDeptX + tagW / 2, midY);
+
+    // Dept name + old code
+    ctx.textAlign = 'left';
+    ctx.fillStyle = NAVY;
+    ctx.font = `700 ${dFont}px ${FONT_FAMILY}`;
+    const labelName = d.oldCodeLabel && d.oldCodeLabel !== d.deptCode
+      ? `${d.deptName} (${d.oldCodeLabel})`
+      : d.deptName;
+    ctx.fillText(truncateText(ctx, labelName, 212 - (tagW - 32)), dColDeptX + tagW + 7, midY);
+
+    // Des 2025
+    ctx.textAlign = 'right';
+    ctx.fillStyle = SLATE_TEXT;
+    ctx.font = `600 ${dFont}px ${FONT_FAMILY}`;
+    ctx.fillText(fmtRpUltra(d.sales2025), dCol25X, midY);
+
+    // Des 2026
+    ctx.fillStyle = NAVY;
+    ctx.font = `700 ${dFont}px ${FONT_FAMILY}`;
+    ctx.fillText(fmtRpUltra(d.sales2026), dCol26X, midY);
+
+    // Selisih
+    ctx.fillStyle = isGrow ? EMERALD : CRIMSON;
+    ctx.font = `700 ${dFont}px ${FONT_FAMILY}`;
+    ctx.fillText(fmtSignedUltra(d.diffRp), dColDiffX, midY);
+
+    // Diverging mini bar centered inside dColBarX..dColBarX+dColBarW
+    const bMidX = dColBarX + dColBarW / 2;
+    const halfBar = dColBarW / 2 - 2;
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(bMidX, midY - 6);
+    ctx.lineTo(bMidX, midY + 6);
+    ctx.stroke();
+
+    const clampedRatio = Math.min(1, Math.abs(d.growthPct) / maxAbsPct);
+    const segW = Math.max(4, clampedRatio * halfBar);
+    drawRoundRect(
+      ctx,
+      isGrow ? bMidX : bMidX - segW,
+      midY - 4,
+      segW,
+      8,
+      3
+    );
+    ctx.fillStyle = isGrow ? EMERALD : '#EF4444';
+    ctx.fill();
+
+    // Growth %
+    ctx.textAlign = 'right';
+    ctx.fillStyle = isGrow ? EMERALD : CRIMSON;
+    ctx.font = `800 ${dFont}px ${FONT_FAMILY}`;
+    ctx.fillText(fmtSignedPct(d.growthPct), dColPctX, midY);
+  });
+
+  // Total Store Footer Row inside Right Card
+  const dFootY = bodyY + bodyH - 14 - dFootH;
+  drawRoundRect(ctx, dtX, dFootY, dtW, dFootH, 8);
+  ctx.fillStyle = '#EEF4FC';
+  ctx.fill();
+  ctx.strokeStyle = '#BFD3EE';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  const dfMid = dFootY + dFootH / 2;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = NAVY;
+  ctx.font = `800 12.5px ${FONT_FAMILY}`;
+  ctx.fillText(`TOTAL STORE (${ws.dateRangeLabel})`, dColDeptX, dfMid);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = SLATE_DARK;
+  ctx.font = `800 12px ${FONT_FAMILY}`;
+  ctx.fillText(fmtRpShort(ws.storeSales2025), dCol25X, dfMid);
+  ctx.fillStyle = NAVY;
+  ctx.fillText(fmtRpShort(ws.storeSales2026), dCol26X, dfMid);
+  ctx.fillStyle = ws.storeDiffRp >= 0 ? EMERALD : CRIMSON;
+  ctx.fillText(fmtSignedUltra(ws.storeDiffRp), dColDiffX, dfMid);
+  ctx.fillText(fmtSignedPct(ws.storeGrowthPct), dColPctX, dfMid);
+
+  return canvas.toDataURL('image/jpeg', 0.94);
+}
