@@ -5,6 +5,7 @@ import {
   CalendarCheck,
   CalendarDays,
   Download,
+  FileDown,
   Loader2,
   ShieldCheck,
   ShoppingBag,
@@ -50,7 +51,8 @@ type DownloadTabKey =
   | 'smt_by_dept'
   | 'tren_desember'
   | 'cluster_2025_2026'
-  | 'weekly_smt';
+  | 'weekly_smt'
+  | 'sisa_6_hari';
 
 interface TabMeta {
   key: DownloadTabKey;
@@ -125,7 +127,17 @@ const TAB_ITEMS: TabMeta[] = [
     subtitle: '08A Weekly SMT · 08B Weekly Store (Des 2026 vs Des 2025)',
     icon: CalendarCheck,
   },
+  {
+    key: 'sisa_6_hari',
+    indexLabel: '09',
+    title: 'Sisa Target 6 Hari',
+    subtitle: '4 Kolom JPG: Departemen, Target, MTD & Kekurangan/Hari (BE 130%)',
+    icon: FileDown,
+  },
 ];
+
+const SISA_6_HARI_JPG_URL = '/assets/kekurangan-target-harian-des2026.jpg?v=4';
+const SISA_6_HARI_JPG_NAME = 'Kekurangan-Target-Harian-Des2026-4Kolom.jpg';
 
 const EXPORT_SLIDES: ExportSlideMeta[] = [
   {
@@ -233,6 +245,10 @@ export function DownloadView({ report }: DownloadViewProps) {
   const [renderingKey, setRenderingKey] = useState<DownloadSlideKey | null>(null);
   const [downloadingAll, setDownloadingAll] = useState(false);
 
+  const [downloadingSisa6, setDownloadingSisa6] = useState(false);
+
+  const isSisa6HariTab = activeTab === 'sisa_6_hari';
+
   const activeSlideKey: DownloadSlideKey =
     activeTab === 'smt_by_dept'
       ? smtDeptMode === 'bottom'
@@ -248,7 +264,9 @@ export function DownloadView({ report }: DownloadViewProps) {
           ? weeklyMode === 'store'
             ? 'weekly_store'
             : 'weekly_smt'
-          : activeTab;
+          : activeTab === 'sisa_6_hari'
+            ? 'weekly_store'
+            : activeTab;
 
   const monthSlug = (report.prevMonthLabel || 'Bulan-Sebelumnya')
     .replace(/\s+/g, '-')
@@ -291,7 +309,7 @@ export function DownloadView({ report }: DownloadViewProps) {
   }, [report]);
 
   useEffect(() => {
-    if (previews[activeSlideKey]) return;
+    if (isSisa6HariTab || previews[activeSlideKey]) return;
     let cancelled = false;
     setRenderingKey(activeSlideKey);
     renderByKey(activeSlideKey)
@@ -308,13 +326,34 @@ export function DownloadView({ report }: DownloadViewProps) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeSlideKey, previews]);
+  }, [activeSlideKey, previews, isSisa6HariTab]);
 
   const activeSlideMeta =
     EXPORT_SLIDES.find((s) => s.key === activeSlideKey) || EXPORT_SLIDES[0];
   const activePreviewUrl = previews[activeSlideKey] || null;
 
+  const handleDownloadSisa6HariJpg = async () => {
+    if (downloadingSisa6) return;
+    setDownloadingSisa6(true);
+    try {
+      const res = await fetch(SISA_6_HARI_JPG_URL, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      triggerJpgDownload(objUrl, SISA_6_HARI_JPG_NAME);
+      window.setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+    } catch {
+      triggerJpgDownload(SISA_6_HARI_JPG_URL, SISA_6_HARI_JPG_NAME);
+    } finally {
+      setDownloadingSisa6(false);
+    }
+  };
+
   const handleDownloadCurrent = async () => {
+    if (isSisa6HariTab) {
+      await handleDownloadSisa6HariJpg();
+      return;
+    }
     const url = activePreviewUrl || (await renderByKey(activeSlideKey));
     if (!activePreviewUrl) {
       setPreviews((prev) => ({ ...prev, [activeSlideKey]: url }));
@@ -760,13 +799,28 @@ export function DownloadView({ report }: DownloadViewProps) {
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={handleDownloadCurrent}
-              disabled={renderingKey === activeSlideKey}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1E4B6B] hover:bg-[#163A54] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              onClick={handleDownloadSisa6HariJpg}
+              disabled={downloadingSisa6}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              <Download className="h-4 w-4" strokeWidth={2.2} />
-              <span>Download Slide {activeSlideMeta.indexLabel}</span>
+              {downloadingSisa6 ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <FileDown className="h-4 w-4" strokeWidth={2.2} />
+              )}
+              <span>Download JPG Sisa 6 Hari</span>
             </button>
+            {!isSisa6HariTab && (
+              <button
+                type="button"
+                onClick={handleDownloadCurrent}
+                disabled={renderingKey === activeSlideKey}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1E4B6B] hover:bg-[#163A54] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Download className="h-4 w-4" strokeWidth={2.2} />
+                <span>Download Slide {activeSlideMeta.indexLabel}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleDownloadAll}
@@ -834,7 +888,38 @@ export function DownloadView({ report }: DownloadViewProps) {
         </div>
       </section>
 
-      {/* Live 16:9 Slide Preview Card */}
+      {/* Portrait 4-Column JPG Card for Tab 09: Sisa Target 6 Hari */}
+      {isSisa6HariTab ? (
+        <section className="relative overflow-hidden backdrop-blur-xl backdrop-saturate-150 bg-white/45 rounded-[24px] p-5 sm:p-6 border border-white/55 border-t-white/80 border-l-white/70 liquid-glass-card space-y-5">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-14 liquid-glass-sheen" />
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base sm:text-lg font-bold text-[#1D2B45]">
+              Pratinjau 09 · Kekurangan Target per Departemen (4 Kolom)
+            </h2>
+            <button
+              type="button"
+              onClick={handleDownloadSisa6HariJpg}
+              disabled={downloadingSisa6}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1E4B6B] hover:bg-[#163A54] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {downloadingSisa6 ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" strokeWidth={2.2} />
+              )}
+              <span>Download JPG (1400 × 1760)</span>
+            </button>
+          </div>
+          <div className="relative z-10 w-full flex justify-center rounded-2xl overflow-hidden bg-slate-100/80 border border-stone-200/80 p-3 sm:p-5">
+            <img
+              src={SISA_6_HARI_JPG_URL}
+              alt="Kekurangan Target per Departemen Sisa 6 Hari Desember 2026"
+              className="w-full max-w-[760px] h-auto rounded-xl shadow-md bg-white"
+            />
+          </div>
+        </section>
+      ) : (
+      /* Live 16:9 Slide Preview Card */
       <section className="relative overflow-hidden backdrop-blur-xl backdrop-saturate-150 bg-white/45 rounded-[24px] p-5 sm:p-6 border border-white/55 border-t-white/80 border-l-white/70 liquid-glass-card space-y-5">
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-14 liquid-glass-sheen" />
 
@@ -1727,6 +1812,7 @@ export function DownloadView({ report }: DownloadViewProps) {
           </div>
         </div>
       </section>
+      )}
     </div>
   );
 }
