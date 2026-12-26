@@ -44,7 +44,7 @@ export default function App() {
           await new Promise((r) => setTimeout(r, delays[attempt]));
         }
         try {
-          const res = await fetch(url);
+          const res = await fetch(url, { cache: 'no-store' });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const json: DashboardPayload = await res.json();
           setDashboardData(json);

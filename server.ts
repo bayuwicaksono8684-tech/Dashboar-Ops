@@ -4251,10 +4251,15 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
       const dateRaw = (row[5] || '').trim();
       const receiveNo = (row[6] || '').trim();
       const cardId = (row[8] || '').trim();
+      const recMatch = receiveNo.match(/\.(\d{4})(\d{2})(\d{2})\./);
+      const dmyMatch = dateRaw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+      const ymdMatch = dateRaw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+      if (!recMatch && !dmyMatch && !ymdMatch) continue;
       const { month: wMonth, year: wYear, formatted: wFormatted } = parseSaleDateAndMonth(
         dateRaw,
         receiveNo
       );
+      if (wYear < 2020 || wMonth < 1 || wMonth > 12) continue;
       const dashIdx = articleRaw.indexOf(' - ');
       const articleCode = (
         dashIdx > -1 ? articleRaw.slice(0, dashIdx) : articleRaw.split(/\s+/)[0] || ''
@@ -4287,7 +4292,9 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
     state.sheetSales = parsedSales;
     state.janMar2026ArticleSales = parsedJanMar2026Articles;
     state.currentMonthSales = parsedCurrentMonthSales;
-    state.weeklyArticleSales = parsedWeeklyArticleSales;
+    if (parsedWeeklyArticleSales.length > 0) {
+      state.weeklyArticleSales = parsedWeeklyArticleSales;
+    }
     state.currentMonthHeader = currentMonthHeader;
     state.financingRecords = parsedFinancing;
     state.ruparupaRecords = parsedRuparupa;
@@ -5467,7 +5474,7 @@ function computeDashboard(params: {
         const curYm = getLatestYm(state.currentMonthSales);
         const weeklyYm = getLatestYm(state.weeklyArticleSales);
 
-        const soldSourceRecords: Array<{
+        const rawSourceRecords: Array<{
           dept: string;
           articleCode: string;
           articleName: string;
@@ -5476,10 +5483,13 @@ function computeDashboard(params: {
           month: number;
           year: number;
         }> =
-          state.weeklyArticleSales.length > 0 && weeklyYm >= curYm
+          weeklyYm > 0 && weeklyYm >= curYm
             ? state.weeklyArticleSales
-            : state.currentMonthSales.length > 0
-              ? state.currentMonthSales
+            : curYm > 0
+              ? state.currentMonthSales.map((r) => ({
+                  ...r,
+                  amount: r.amount / 1.11, // Ensure Nett ex-PPN consistency if DETAIL SALES L:T is newer
+                }))
               : allSales
                   .filter((s) => s.year === topProdActiveYear && s.month === latestFullMonth)
                   .map((s) => ({
@@ -5492,11 +5502,18 @@ function computeDashboard(params: {
                     year: s.year,
                   }));
 
+        // Strictly isolate the latest running (year, month) so stray previous-month rows never mix in
+        const activeYm = getLatestYm(rawSourceRecords);
+        const activeYear = activeYm > 0 ? Math.floor(activeYm / 100) : 0;
+        const activeMonth = activeYm > 0 ? activeYm % 100 : 0;
+        const soldSourceRecords =
+          activeYm > 0
+            ? rawSourceRecords.filter((r) => r.year === activeYear && r.month === activeMonth)
+            : rawSourceRecords;
+        detectedYear = activeYear;
+        detectedMonth = activeMonth;
+
         for (const rec of soldSourceRecords) {
-          if (!detectedMonth && rec.month >= 1 && rec.month <= 12) {
-            detectedMonth = rec.month;
-            detectedYear = rec.year;
-          }
           const dk = `${rec.dept}::${rec.articleCode}`;
           const curD = soldByDeptArt.get(dk) || {
             qty: 0,
@@ -8116,6 +8133,9 @@ export function registerApiRoutes() {
       topProdRaw === 'month' || topProdRaw === 'period' ? 'month' : 'ytd';
 
     const payload = computeDashboard({ dept, cmh, periode, dsType, topProdRange });
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     res.json(payload);
   });
 
