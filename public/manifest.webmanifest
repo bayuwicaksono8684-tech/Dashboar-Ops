@@ -1,0 +1,22 @@
+{
+  "name": "Dashboard Ops – Sales per Departemen",
+  "short_name": "Dashboard Ops",
+  "description": "Dashboard analytics penjualan per departemen, produktivitas SQM, weekly report, dan deadstock.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#1B365D",
+  "theme_color": "#1B365D",
+  "icons": [
+    {
+      "src": "/assets/favicon-64.png",
+      "sizes": "64x64",
+      "type": "image/png"
+    },
+    {
+      "src": "/assets/icon-dashboard-ops-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
