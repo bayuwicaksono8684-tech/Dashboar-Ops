@@ -303,6 +303,7 @@ interface SheetState {
   sheetSales: SaleTransaction[];
   janMar2026ArticleSales: JanMar2026ArticleRecord[];
   currentMonthSales: CurrentMonthSaleRecord[];
+  weeklyArticleSales: CurrentMonthSaleRecord[];
   currentMonthHeader: string;
   categories: CategoryItem[];
   deadstockItems: DeadstockItem[];
@@ -326,6 +327,7 @@ const state: SheetState = {
   sheetSales: [],
   janMar2026ArticleSales: [],
   currentMonthSales: [],
+  weeklyArticleSales: [],
   currentMonthHeader: '',
   categories: [],
   deadstockItems: [],
@@ -3671,6 +3673,9 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
             ? cached.janMar2026ArticleSales
             : [];
           state.currentMonthSales = cached.currentMonthSales || [];
+          state.weeklyArticleSales = Array.isArray(cached.weeklyArticleSales)
+            ? cached.weeklyArticleSales
+            : [];
           state.currentMonthHeader = cached.currentMonthHeader || '';
           state.categories = cached.categories || [];
           state.deadstockItems = cached.deadstockItems || [];
@@ -4223,6 +4228,55 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
       parsedWeeklySmt.totalMonthlyTarget
     );
 
+    // Parse article-level Nett ex-PPN sales from WEEKLY tab (e.g. December 2026) for Deadstock Terjual matching
+    const parsedWeeklyArticleSales: CurrentMonthSaleRecord[] = [];
+    let weeklyDataStartIdx = 2;
+    for (let i = 0; i < Math.min(5, weeklyRows.length); i++) {
+      const r = weeklyRows[i] || [];
+      const c1 = (r[1] || '').trim().toLowerCase();
+      const c4 = (r[4] || '').trim().toLowerCase();
+      if (c1 === 'karyawan' || c4 === 'amount') {
+        weeklyDataStartIdx = i + 1;
+        break;
+      }
+    }
+    for (let i = weeklyDataStartIdx; i < weeklyRows.length; i++) {
+      const row = weeklyRows[i];
+      if (!row || row.length < 8) continue;
+      const articleRaw = (row[2] || '').trim();
+      const rawDept = normalizeDeptCode2026(row[7] || '');
+      if (!articleRaw || !rawDept || rawDept === 'X') continue;
+      const qty = parseUsOrIdNumber(row[3]);
+      const grossAmount = parseUsOrIdNumber(row[4]);
+      const dateRaw = (row[5] || '').trim();
+      const receiveNo = (row[6] || '').trim();
+      const cardId = (row[8] || '').trim();
+      const { month: wMonth, year: wYear, formatted: wFormatted } = parseSaleDateAndMonth(
+        dateRaw,
+        receiveNo
+      );
+      const dashIdx = articleRaw.indexOf(' - ');
+      const articleCode = (
+        dashIdx > -1 ? articleRaw.slice(0, dashIdx) : articleRaw.split(/\s+/)[0] || ''
+      )
+        .trim()
+        .toUpperCase();
+      const articleName = (dashIdx > -1 ? articleRaw.slice(dashIdx + 3) : articleRaw).trim();
+      if (!articleCode) continue;
+      parsedWeeklyArticleSales.push({
+        articleCode,
+        articleName,
+        quantity: qty,
+        amount: grossAmount / 1.11, // STRICTLY Nett ex-PPN
+        dept: rawDept,
+        month: wMonth,
+        year: wYear,
+        receiveNo,
+        cardId,
+        transdate: wFormatted,
+      });
+    }
+
     state.targets = parsedTargets;
     state.storeTargetRow = storeRow;
     state.smtTargets = parsedSmtTargets;
@@ -4233,6 +4287,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
     state.sheetSales = parsedSales;
     state.janMar2026ArticleSales = parsedJanMar2026Articles;
     state.currentMonthSales = parsedCurrentMonthSales;
+    state.weeklyArticleSales = parsedWeeklyArticleSales;
     state.currentMonthHeader = currentMonthHeader;
     state.financingRecords = parsedFinancing;
     state.ruparupaRecords = parsedRuparupa;
@@ -4258,6 +4313,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
           sheetSales: state.sheetSales,
           janMar2026ArticleSales: state.janMar2026ArticleSales,
           currentMonthSales: state.currentMonthSales,
+          weeklyArticleSales: state.weeklyArticleSales,
           currentMonthHeader: state.currentMonthHeader,
           financingRecords: state.financingRecords,
           ruparupaRecords: state.ruparupaRecords,
@@ -5387,7 +5443,6 @@ function computeDashboard(params: {
       totalStockQty: totalDsStock,
       items: displayDsItems,
       sold: (() => {
-        // Aggregate current running month sales from DETAIL SALES cols L:T (or fallback to latestFullMonth in A:J when L:T is cleared)
         const soldByDeptArt = new Map<string, { qty: number; amount: number; articleName: string }>();
         const soldByArt = new Map<
           string,
@@ -5395,6 +5450,22 @@ function computeDashboard(params: {
         >();
         let detectedMonth = 0;
         let detectedYear = 0;
+
+        // Pick the newest running month sales source:
+        // 1. LIVE WEEKLY tab (Nett ex-PPN, e.g. December 2026) vs DETAIL SALES cols L:T (whichever has the newer year/month; prefer WEEKLY on tie).
+        // 2. Fallback to latestFullMonth in DETAIL SALES A:J when both are empty.
+        const getLatestYm = (recs: Array<{ year: number; month: number }>): number => {
+          let maxYm = 0;
+          for (const r of recs) {
+            if (r.year > 0 && r.month >= 1 && r.month <= 12) {
+              const ym = r.year * 100 + r.month;
+              if (ym > maxYm) maxYm = ym;
+            }
+          }
+          return maxYm;
+        };
+        const curYm = getLatestYm(state.currentMonthSales);
+        const weeklyYm = getLatestYm(state.weeklyArticleSales);
 
         const soldSourceRecords: Array<{
           dept: string;
@@ -5405,19 +5476,21 @@ function computeDashboard(params: {
           month: number;
           year: number;
         }> =
-          state.currentMonthSales.length > 0
-            ? state.currentMonthSales
-            : allSales
-                .filter((s) => s.year === topProdActiveYear && s.month === latestFullMonth)
-                .map((s) => ({
-                  dept: (s.dept || '').trim().toUpperCase(),
-                  articleCode: (s.articleCode || '').trim().toUpperCase(),
-                  articleName: s.articleName || s.article,
-                  quantity: s.quantity,
-                  amount: s.amount,
-                  month: s.month,
-                  year: s.year,
-                }));
+          state.weeklyArticleSales.length > 0 && weeklyYm >= curYm
+            ? state.weeklyArticleSales
+            : state.currentMonthSales.length > 0
+              ? state.currentMonthSales
+              : allSales
+                  .filter((s) => s.year === topProdActiveYear && s.month === latestFullMonth)
+                  .map((s) => ({
+                    dept: (s.dept || '').trim().toUpperCase(),
+                    articleCode: (s.articleCode || '').trim().toUpperCase(),
+                    articleName: s.articleName || s.article,
+                    quantity: s.quantity,
+                    amount: s.amount / 1.11,
+                    month: s.month,
+                    year: s.year,
+                  }));
 
         for (const rec of soldSourceRecords) {
           if (!detectedMonth && rec.month >= 1 && rec.month <= 12) {
