@@ -15,7 +15,7 @@ export default function App() {
   const [cmh] = useState('Semua CMH');
   const [periode, setPeriode] = useState('11');
   const [dashboardSection, setDashboardSection] = useState<
-    'store' | 'compare_2526' | 'people' | 'smt_dept' | 'tren' | 'download'
+    'store' | 'compare_2526' | 'people' | 'smt_dept' | 'weekly' | 'tren' | 'download'
   >('store');
   const [dsType, setDsType] = useState<'DS3' | 'DS6' | 'DS12'>('DS3');
   const [topProdRange, setTopProdRange] = useState<'ytd' | 'month'>('month');
@@ -137,6 +137,10 @@ export default function App() {
     setDashboardSection('smt_dept');
   };
 
+  const handleSelectWeekly = () => {
+    setDashboardSection('weekly');
+  };
+
   const handleSelectTren = () => {
     setDashboardSection('tren');
   };
@@ -212,6 +216,7 @@ export default function App() {
               onSelectCompare2526={handleSelectCompare2526}
               onSelectPeople={handleSelectPeople}
               onSelectSmtDept={handleSelectSmtDept}
+              onSelectWeekly={handleSelectWeekly}
               onSelectTren={handleSelectTren}
               onSelectDownload={handleSelectDownload}
               onChangeDsType={setDsType}

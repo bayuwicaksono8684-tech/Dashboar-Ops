@@ -4173,7 +4173,7 @@ export async function renderWeeklyStoreSlideJpg(
   ctx.textAlign = 'left';
   ctx.fillStyle = NAVY;
   ctx.font = `800 11.5px ${FONT_FAMILY}`;
-  ctx.fillText(`WEEKDAYS (${ws.weekdays.days2026}h vs ${ws.weekdays.days2025}h)`, leftX + 30, stripY + 13);
+  ctx.fillText('WEEKDAYS', leftX + 30, stripY + 13);
   ctx.fillStyle = SLATE_TEXT;
   ctx.font = `700 11px ${FONT_FAMILY}`;
   ctx.fillText(
@@ -4205,7 +4205,7 @@ export async function renderWeeklyStoreSlideJpg(
   ctx.textAlign = 'left';
   ctx.fillStyle = '#92400E';
   ctx.font = `800 11.5px ${FONT_FAMILY}`;
-  ctx.fillText(`WEEKEND (${ws.weekend.days2026}h vs ${ws.weekend.days2025}h)`, weBoxX + 12, stripY + 13);
+  ctx.fillText('WEEKEND', weBoxX + 12, stripY + 13);
   ctx.fillStyle = SLATE_TEXT;
   ctx.font = `700 11px ${FONT_FAMILY}`;
   ctx.fillText(

@@ -606,6 +606,40 @@ export interface WeeklySmtRow {
   soldDeptCount: number;
   zeroDeptCount: number;
   zeroDeptCodes: string[];
+  basketSize?: number;
+  kamusTrx?: number;
+  kamusSessions?: number;
+  kamusReceipts?: number;
+  failedKamusTrx?: number;
+  kamusNettSales?: number;
+  kamusRatePct?: number;
+  kamusZones?: {
+    living: number;
+    sleeping: number;
+    dining: number;
+  };
+  topKamusPair?: string;
+}
+
+export interface WeeklyBasketClusterGroup {
+  id: 'hijau' | 'biru' | 'kuning' | 'merah';
+  label: string;
+  rangeLabel: string;
+  smtCount: number;
+  avgBasketSize: number;
+  avgAchievementPct: number;
+  totalNettSales: number;
+  totalKamusTrx: number;
+  smts: Array<{
+    nik: string;
+    name: string;
+    fullName: string;
+    basketSize: number;
+    nettSales: number;
+    receipts: number;
+    achievementPct: number;
+    kamusTrx: number;
+  }>;
 }
 
 export interface WeeklyZeroDeptRow {
@@ -652,10 +686,13 @@ export interface WeeklySmtReportPayload {
   totalCoreDepts: number;
   totalKamusCount: number;
   totalKamusSessions: number;
+  storeBasketSize?: number;
+  totalStoreReceipts?: number;
   smts: WeeklySmtRow[];
   top5ZeroDepts: WeeklyZeroDeptRow[];
   allZeroDepts: WeeklyZeroDeptRow[];
   kamusPairs: WeeklyKamusPairRow[];
+  basketClusters?: WeeklyBasketClusterGroup[];
 }
 
 export interface WeeklyStoreDayPoint {

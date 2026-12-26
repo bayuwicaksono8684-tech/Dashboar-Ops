@@ -27,6 +27,7 @@ import type {
   TrenDesemberYoyComparison,
   TrenDesemberYoyDeptRow,
   TrenDesemberYoyWeekRow,
+  WeeklyBasketClusterGroup,
   WeeklyKamusPairRow,
   WeeklySmtReportPayload,
   WeeklySmtRow,
@@ -594,10 +595,13 @@ function parseWeeklySheetRows(
     totalCoreDepts: 0,
     totalKamusCount: 0,
     totalKamusSessions: 0,
+    storeBasketSize: 0,
+    totalStoreReceipts: 0,
     smts: [],
     top5ZeroDepts: [],
     allZeroDepts: [],
     kamusPairs: [],
+    basketClusters: [],
   };
   if (!rows || rows.length < 3 || smtTargets.length === 0) return emptyPayload;
 
@@ -710,6 +714,13 @@ function parseWeeklySheetRows(
     qty: number;
     receipts: Set<string>;
     deptNett: Map<string, number>;
+    kamusTrx: number;
+    kamusSessionSet: Set<string>;
+    kamusReceiptSet: Set<string>;
+    kamusZones: { living: number; sleeping: number; dining: number };
+    kamusPairCounts: Map<string, number>;
+    kamusMatchedTagKeys: Set<string>;
+    kamusNettSales: number;
   };
   const smtAccMap = new Map<string, SmtAcc>();
   for (const s of smtTargets) {
@@ -718,10 +729,18 @@ function parseWeeklySheetRows(
       qty: 0,
       receipts: new Set<string>(),
       deptNett: new Map<string, number>(),
+      kamusTrx: 0,
+      kamusSessionSet: new Set<string>(),
+      kamusReceiptSet: new Set<string>(),
+      kamusZones: { living: 0, sleeping: 0, dining: 0 },
+      kamusPairCounts: new Map<string, number>(),
+      kamusMatchedTagKeys: new Set<string>(),
+      kamusNettSales: 0,
     });
   }
 
   const deptStoreNett = new Map<string, number>();
+  const storeReceipts = new Set<string>();
   let totalStoreNettSales = 0;
   let detectedYear = 2026;
   let minDay = 99;
@@ -762,6 +781,9 @@ function parseWeeklySheetRows(
     u47Tags: Set<string>;
     allTags: Set<string>;
     tagNett: Map<string, number>;
+    tagSmts: Map<string, Set<string>>;
+    smtTagNett: Map<string, Map<string, number>>;
+    tagRecsBySmt: Map<string, Map<string, Set<string>>>;
     hasU47: boolean;
     has47: boolean;
   };
@@ -808,6 +830,7 @@ function parseWeeklySheetRows(
     // STRICTLY NETT (exclude PPN 11%)
     const nettAmount = grossAmount / 1.11;
     totalStoreNettSales += nettAmount;
+    if (receiveNo) storeReceipts.add(receiveNo);
     const groupedDeptKey = normalizeFurnitureOrKelsKey(dept);
     if (groupedDeptKey) {
       deptStoreNett.set(groupedDeptKey, (deptStoreNett.get(groupedDeptKey) || 0) + nettAmount);
@@ -845,6 +868,9 @@ function parseWeeklySheetRows(
             u47Tags: new Set<string>(),
             allTags: new Set<string>(),
             tagNett: new Map<string, number>(),
+            tagSmts: new Map<string, Set<string>>(),
+            smtTagNett: new Map<string, Map<string, number>>(),
+            tagRecsBySmt: new Map<string, Map<string, Set<string>>>(),
             hasU47: false,
             has47: false,
           };
@@ -857,82 +883,39 @@ function parseWeeklySheetRows(
           sess.allTags.add(tag);
           if (isU47) sess.u47Tags.add(tag);
           sess.tagNett.set(tag, (sess.tagNett.get(tag) || 0) + nettAmount);
+          if (smt) {
+            let nikSet = sess.tagSmts.get(tag);
+            if (!nikSet) {
+              nikSet = new Set<string>();
+              sess.tagSmts.set(tag, nikSet);
+            }
+            nikSet.add(smt.nik);
+            let smtMap = sess.smtTagNett.get(tag);
+            if (!smtMap) {
+              smtMap = new Map<string, number>();
+              sess.smtTagNett.set(tag, smtMap);
+            }
+            smtMap.set(smt.nik, (smtMap.get(smt.nik) || 0) + nettAmount);
+            if (receiveNo) {
+              let recBySmt = sess.tagRecsBySmt.get(tag);
+              if (!recBySmt) {
+                recBySmt = new Map<string, Set<string>>();
+                sess.tagRecsBySmt.set(tag, recBySmt);
+              }
+              let recSet = recBySmt.get(smt.nik);
+              if (!recSet) {
+                recSet = new Set<string>();
+                recBySmt.set(smt.nik, recSet);
+              }
+              recSet.add(receiveNo);
+            }
+          }
         }
       }
     }
   }
 
-  // Build per-SMT rows sorted by Achievement % DESC (then Nett Sales DESC)
-  const smtRows: WeeklySmtRow[] = smtTargets
-    .map((smt) => {
-      const acc = smtAccMap.get(smt.nik)!;
-      const monthlyTarget = smt.monthly[monthNum] || 0;
-      const weeklyTarget = monthlyTarget * (standardPct / 100);
-      const achievementPct = monthlyTarget > 0 ? (acc.nettSales / monthlyTarget) * 100 : 0;
-      const diffRp = acc.nettSales - weeklyTarget;
-      const diffPct = achievementPct - standardPct;
-
-      const zeroDeptCodes = activeCoreDepts
-        .filter((d) => (acc.deptNett.get(d.code) || 0) <= 0)
-        .map((d) => d.code);
-      const soldDeptCount = activeCoreDepts.length - zeroDeptCodes.length;
-
-      return {
-        rank: 0,
-        nik: smt.nik,
-        name: shortSmtDisplay(smt.name),
-        fullName: smt.name.replace(/\.+$/, '').trim(),
-        nettSales: acc.nettSales,
-        monthlyTarget,
-        weeklyTarget,
-        achievementPct,
-        diffRp,
-        diffPct,
-        qty: acc.qty,
-        receipts: acc.receipts.size,
-        soldDeptCount,
-        zeroDeptCount: zeroDeptCodes.length,
-        zeroDeptCodes,
-      };
-    })
-    .sort((a, b) => b.achievementPct - a.achievementPct || b.nettSales - a.nettSales)
-    .map((row, idx) => ({ ...row, rank: idx + 1 }));
-
-  const totalNettSales = smtRows.reduce((s, r) => s + r.nettSales, 0);
-  const totalMonthlyTarget = smtRows.reduce((s, r) => s + r.monthlyTarget, 0);
-  const totalWeeklyTarget = smtRows.reduce((s, r) => s + r.weeklyTarget, 0);
-  const overallAchievementPct =
-    totalMonthlyTarget > 0 ? (totalNettSales / totalMonthlyTarget) * 100 : 0;
-  const overallDiffRp = totalNettSales - totalWeeklyTarget;
-  const overallDiffPct = overallAchievementPct - standardPct;
-  const achievedStandardCount = smtRows.filter((r) => r.achievementPct >= standardPct).length;
-
-  // Build Zero-Sale Core Departments ranked by zeroSmtCount DESC, tie-break storeNettSales ASC
-  const allZeroDepts: WeeklyZeroDeptRow[] = activeCoreDepts
-    .map((d) => {
-      const zeroSmts = smtTargets.filter(
-        (smt) => ((smtAccMap.get(smt.nik)?.deptNett.get(d.code) || 0) <= 0)
-      );
-      const zeroSmtCount = zeroSmts.length;
-      return {
-        rank: 0,
-        deptCode: d.code,
-        deptName: d.name,
-        category: d.category,
-        zeroSmtCount,
-        totalSmtCount: smtTargets.length,
-        zeroSharePct: smtTargets.length > 0 ? (zeroSmtCount / smtTargets.length) * 100 : 0,
-        soldSmtCount: smtTargets.length - zeroSmtCount,
-        storeNettSales: deptStoreNett.get(d.code) || 0,
-        zeroSmtNames: zeroSmts.map((s) => shortSmtDisplay(s.name)),
-      };
-    })
-    .sort((a, b) => b.zeroSmtCount - a.zeroSmtCount || a.storeNettSales - b.storeNettSales)
-    .map((d, idx) => ({ ...d, rank: idx + 1 }));
-
-  const top5ZeroDepts = allZeroDepts.slice(0, 5);
-
-  // Build Kamus Departemen pairs sorted highest to lowest
+  // Build Kamus Departemen pairs sorted highest to lowest & attribute per-SMT Kamus performance
   const WEEKLY_KAMUS_PAIRS: Array<{
     id: string;
     zoneId: 'living' | 'sleeping' | 'dining';
@@ -971,6 +954,36 @@ function parseWeeklySheetRows(
         matchedSessionKeys.add(sKey);
         if (sess.hasU47 && sess.has47) crossReceiptCount += 1;
         nettSales += (sess.tagNett.get(p.a) || 0) + (sess.tagNett.get(p.b) || 0);
+
+        const involvedSmts = new Set<string>();
+        const smtsA = sess.tagSmts.get(p.a);
+        const smtsB = sess.tagSmts.get(p.b);
+        if (smtsA) for (const nik of smtsA) involvedSmts.add(nik);
+        if (smtsB) for (const nik of smtsB) involvedSmts.add(nik);
+        for (const nik of involvedSmts) {
+          const st = smtAccMap.get(nik);
+          if (!st) continue;
+          st.kamusTrx += 1;
+          st.kamusSessionSet.add(sKey);
+          st.kamusZones[p.zoneId] += 1;
+          st.kamusPairCounts.set(p.label, (st.kamusPairCounts.get(p.label) || 0) + 1);
+
+          const recsA = sess.tagRecsBySmt.get(p.a)?.get(nik);
+          if (recsA) for (const rNo of recsA) st.kamusReceiptSet.add(rNo);
+          const recsB = sess.tagRecsBySmt.get(p.b)?.get(nik);
+          if (recsB) for (const rNo of recsB) st.kamusReceiptSet.add(rNo);
+
+          const keyA = `${sKey}::${p.a}`;
+          if (!st.kamusMatchedTagKeys.has(keyA)) {
+            st.kamusMatchedTagKeys.add(keyA);
+            st.kamusNettSales += sess.smtTagNett.get(p.a)?.get(nik) || 0;
+          }
+          const keyB = `${sKey}::${p.b}`;
+          if (!st.kamusMatchedTagKeys.has(keyB)) {
+            st.kamusMatchedTagKeys.add(keyB);
+            st.kamusNettSales += sess.smtTagNett.get(p.b)?.get(nik) || 0;
+          }
+        }
       }
     }
     return {
@@ -987,6 +1000,143 @@ function parseWeeklySheetRows(
   })
     .sort((a, b) => b.count - a.count || b.nettSales - a.nettSales)
     .map((row, idx) => ({ ...row, rank: idx + 1 }));
+
+  // Build per-SMT rows sorted by Achievement % DESC (then Nett Sales DESC)
+  const smtRows: WeeklySmtRow[] = smtTargets
+    .map((smt) => {
+      const acc = smtAccMap.get(smt.nik)!;
+      const monthlyTarget = smt.monthly[monthNum] || 0;
+      const weeklyTarget = monthlyTarget * (standardPct / 100);
+      const achievementPct = monthlyTarget > 0 ? (acc.nettSales / monthlyTarget) * 100 : 0;
+      const diffRp = acc.nettSales - weeklyTarget;
+      const diffPct = achievementPct - standardPct;
+      const recCount = acc.receipts.size;
+      const basketSize = recCount > 0 ? acc.nettSales / recCount : 0;
+      const kamusSessions = acc.kamusSessionSet.size;
+      const kamusReceipts = acc.kamusReceiptSet.size;
+      const failedKamusTrx = Math.max(0, recCount - kamusReceipts);
+      const kamusRatePct = recCount > 0 ? (kamusSessions / recCount) * 100 : 0;
+
+      let topPairLabel = '-';
+      let topPairCount = 0;
+      for (const [label, c] of acc.kamusPairCounts.entries()) {
+        if (c > topPairCount) {
+          topPairCount = c;
+          topPairLabel = `${label} (${c})`;
+        }
+      }
+
+      const zeroDeptCodes = activeCoreDepts
+        .filter((d) => (acc.deptNett.get(d.code) || 0) <= 0)
+        .map((d) => d.code);
+      const soldDeptCount = activeCoreDepts.length - zeroDeptCodes.length;
+
+      return {
+        rank: 0,
+        nik: smt.nik,
+        name: shortSmtDisplay(smt.name),
+        fullName: smt.name.replace(/\.+$/, '').trim(),
+        nettSales: acc.nettSales,
+        monthlyTarget,
+        weeklyTarget,
+        achievementPct,
+        diffRp,
+        diffPct,
+        qty: acc.qty,
+        receipts: recCount,
+        soldDeptCount,
+        zeroDeptCount: zeroDeptCodes.length,
+        zeroDeptCodes,
+        basketSize,
+        kamusTrx: acc.kamusTrx,
+        kamusSessions,
+        kamusReceipts,
+        failedKamusTrx,
+        kamusNettSales: acc.kamusNettSales,
+        kamusRatePct,
+        kamusZones: { ...acc.kamusZones },
+        topKamusPair: topPairLabel,
+      };
+    })
+    .sort((a, b) => b.achievementPct - a.achievementPct || b.nettSales - a.nettSales)
+    .map((row, idx) => ({ ...row, rank: idx + 1 }));
+
+  const totalNettSales = smtRows.reduce((s, r) => s + r.nettSales, 0);
+  const totalMonthlyTarget = smtRows.reduce((s, r) => s + r.monthlyTarget, 0);
+  const totalWeeklyTarget = smtRows.reduce((s, r) => s + r.weeklyTarget, 0);
+  const overallAchievementPct =
+    totalMonthlyTarget > 0 ? (totalNettSales / totalMonthlyTarget) * 100 : 0;
+  const overallDiffRp = totalNettSales - totalWeeklyTarget;
+  const overallDiffPct = overallAchievementPct - standardPct;
+  const achievedStandardCount = smtRows.filter((r) => r.achievementPct >= standardPct).length;
+
+  const totalStoreReceipts = storeReceipts.size;
+  const storeBasketSize = totalStoreReceipts > 0 ? totalStoreNettSales / totalStoreReceipts : 0;
+
+  // Build 4-tier Cluster Basket Size (exact same brackets as People tab)
+  const weeklyClusterDefs: Array<{
+    id: 'hijau' | 'biru' | 'kuning' | 'merah';
+    label: string;
+    rangeLabel: string;
+    test: (bs: number) => boolean;
+  }> = [
+    { id: 'hijau', label: 'Cluster Hijau', rangeLabel: '≥ 2 Jt', test: (bs) => bs >= 2_000_000 },
+    { id: 'biru', label: 'Cluster Biru', rangeLabel: '1,5 – 2 Jt', test: (bs) => bs >= 1_500_000 && bs < 2_000_000 },
+    { id: 'kuning', label: 'Cluster Kuning', rangeLabel: '1 – 1,5 Jt', test: (bs) => bs >= 1_000_000 && bs < 1_500_000 },
+    { id: 'merah', label: 'Cluster Merah', rangeLabel: '< 1 Jt', test: (bs) => bs > 0 && bs < 1_000_000 },
+  ];
+
+  const basketClusters: WeeklyBasketClusterGroup[] = weeklyClusterDefs.map((cd) => {
+    const members = smtRows
+      .filter((r) => cd.test(r.basketSize || 0))
+      .sort((a, b) => (b.basketSize || 0) - (a.basketSize || 0) || (b.kamusTrx || 0) - (a.kamusTrx || 0));
+    const cnt = members.length;
+    return {
+      id: cd.id,
+      label: cd.label,
+      rangeLabel: cd.rangeLabel,
+      smtCount: cnt,
+      avgBasketSize: cnt > 0 ? members.reduce((s, m) => s + (m.basketSize || 0), 0) / cnt : 0,
+      avgAchievementPct: cnt > 0 ? members.reduce((s, m) => s + m.achievementPct, 0) / cnt : 0,
+      totalNettSales: members.reduce((s, m) => s + m.nettSales, 0),
+      totalKamusTrx: members.reduce((s, m) => s + (m.kamusTrx || 0), 0),
+      smts: members.map((m) => ({
+        nik: m.nik,
+        name: m.name,
+        fullName: m.fullName,
+        basketSize: m.basketSize || 0,
+        nettSales: m.nettSales,
+        receipts: m.receipts,
+        achievementPct: m.achievementPct,
+        kamusTrx: m.kamusTrx || 0,
+      })),
+    };
+  });
+
+  // Build Zero-Sale Core Departments ranked by zeroSmtCount DESC, tie-break storeNettSales ASC
+  const allZeroDepts: WeeklyZeroDeptRow[] = activeCoreDepts
+    .map((d) => {
+      const zeroSmts = smtTargets.filter(
+        (smt) => ((smtAccMap.get(smt.nik)?.deptNett.get(d.code) || 0) <= 0)
+      );
+      const zeroSmtCount = zeroSmts.length;
+      return {
+        rank: 0,
+        deptCode: d.code,
+        deptName: d.name,
+        category: d.category,
+        zeroSmtCount,
+        totalSmtCount: smtTargets.length,
+        zeroSharePct: smtTargets.length > 0 ? (zeroSmtCount / smtTargets.length) * 100 : 0,
+        soldSmtCount: smtTargets.length - zeroSmtCount,
+        storeNettSales: deptStoreNett.get(d.code) || 0,
+        zeroSmtNames: zeroSmts.map((s) => shortSmtDisplay(s.name)),
+      };
+    })
+    .sort((a, b) => b.zeroSmtCount - a.zeroSmtCount || a.storeNettSales - b.storeNettSales)
+    .map((d, idx) => ({ ...d, rank: idx + 1 }));
+
+  const top5ZeroDepts = allZeroDepts.slice(0, 5);
 
   const totalKamusCount = kamusPairs.reduce((s, r) => s + r.count, 0);
   const shortMon = MONTH_SHORT_ID[monthNum] || monthLabel.slice(0, 3);
@@ -1014,10 +1164,13 @@ function parseWeeklySheetRows(
     totalCoreDepts: activeCoreDepts.length,
     totalKamusCount,
     totalKamusSessions: matchedSessionKeys.size,
+    storeBasketSize,
+    totalStoreReceipts,
     smts: smtRows,
     top5ZeroDepts,
     allZeroDepts,
     kamusPairs,
+    basketClusters,
   };
 }
 
@@ -1026,7 +1179,8 @@ function parseWeeklyStoreReport(
   trenDesemberRows: string[][],
   migrasiRows: string[][],
   targets: DepartmentTarget[],
-  storeRow: DepartmentTarget | null
+  storeRow: DepartmentTarget | null,
+  fallbackTargetDes2026: number = 0
 ): WeeklyStoreReportPayload {
   const emptyDayType: WeeklyStoreDayTypeSummary = {
     days2025: 0,
@@ -1431,7 +1585,7 @@ function parseWeeklyStoreReport(
 
   const storeDiffRp = storeSales2026 - storeSales2025;
   const storeGrowthPct = storeSales2025 > 0 ? (storeDiffRp / storeSales2025) * 100 : 0;
-  const storeTargetDes2026 = storeRow?.monthly?.[12]?.target || 0;
+  const storeTargetDes2026 = storeRow?.monthly?.[12]?.target || fallbackTargetDes2026 || 0;
   const storeAchvDes2026Pct = storeTargetDes2026 > 0 ? (storeSales2026 / storeTargetDes2026) * 100 : 0;
 
   const furnitureGrowthPct = furniture2025 > 0 ? ((furniture2026 - furniture2025) / furniture2025) * 100 : 0;
@@ -1466,7 +1620,7 @@ function parseWeeklyStoreReport(
   const dateRangeLabel = `${String(minDay).padStart(2, '0')}–${String(maxDay).padStart(2, '0')} Des`;
   const highlights: WeeklyStoreHighlightItem[] = [];
 
-  // H1: Motor Pertumbuhan Terkuat (Growing Depts)
+  // H1: Departemen yang Tumbuh Lebih Tinggi
   if (growingDepts.length > 0) {
     const topByVal = [...growingDepts].sort((a, b) => b.diffRp - a.diffRp)[0];
     const topByPct = growingDepts[0];
@@ -1477,55 +1631,65 @@ function parseWeeklyStoreReport(
     highlights.push({
       id: 'growth-leaders',
       category: 'positif',
-      title: `Motor Pertumbuhan: ${growingDepts.length} Departemen Tumbuh Positif`,
+      title: `${growingDepts.length} Departemen Tumbuh Lebih Tinggi dari 2025`,
       metric: `${topByVal.deptCode} ${fmtSignedCompact(topByVal.diffRp)} (${fmtSignedPct(topByVal.growthPct)})`,
       detail:
         topByPct.deptCode !== topByVal.deptCode
-          ? `Lonjakan % tertinggi dicetak ${topByPct.deptCode} (${fmtSignedPct(topByPct.growthPct)}), sedangkan tambahan omzet terbesar dari ${topByVal.deptCode} ${topByVal.deptName}. Seluruh dept tumbuh: ${extraGrowing}.`
-          : `${extraGrowing}. Menjadi penahan utama di tengah kontraksi store ${fmtSignedPct(storeGrowthPct)}.`,
+          ? `Kenaikan tertinggi secara persen ada di ${topByPct.deptCode} (${fmtSignedPct(topByPct.growthPct)}), sementara tambahan penjualan terbesar datang dari ${topByVal.deptCode} ${topByVal.deptName}. Departemen yang naik: ${extraGrowing}.`
+          : `${extraGrowing}. Ikut membantu menahan penurunan store (${fmtSignedPct(storeGrowthPct)}).`,
     });
   } else {
     const mostResilient = deptRows[0];
     highlights.push({
       id: 'most-resilient',
       category: 'positif',
-      title: 'Departemen Paling Tahan Banting',
+      title: 'Departemen dengan Penurunan Paling Kecil',
       metric: mostResilient ? `${mostResilient.deptCode} ${fmtSignedPct(mostResilient.growthPct)}` : '-',
       detail: mostResilient
-        ? `Belum ada departemen yang tumbuh positif; ${mostResilient.deptCode} ${mostResilient.deptName} mencatat penurunan paling tipis (${fmtSignedCompact(mostResilient.diffRp)}).`
+        ? `Belum ada departemen yang naik dibanding 2025; ${mostResilient.deptCode} ${mostResilient.deptName} mencatat penurunan paling kecil (${fmtSignedCompact(mostResilient.diffRp)}).`
         : 'Belum ada data pembanding departemen.',
     });
   }
 
-  // H2: Pergeseran Weekend vs Weekdays
+  // H2: Perbandingan Hari Kerja vs Akhir Pekan
   const peakDay26 = [...dailyPoints].sort((a, b) => b.sales2026 - a.sales2026)[0];
   const bestWd26 = [...dailyPoints].filter((d) => !d.isWeekend2026).sort((a, b) => b.sales2026 - a.sales2026)[0];
   const wdShareDelta = weekdays.share2026Pct - weekdays.share2025Pct;
+  let wdWeTitle: string;
+  if (weekend.avgGrowthPct >= weekdays.avgGrowthPct && wdShareDelta < 0) {
+    wdWeTitle = 'Akhir Pekan Lebih Kuat · Porsi Naik';
+  } else if (weekdays.avgGrowthPct >= weekend.avgGrowthPct && wdShareDelta >= 0) {
+    wdWeTitle = 'Hari Kerja Lebih Stabil · Porsi Naik';
+  } else if (weekdays.avgGrowthPct > weekend.avgGrowthPct && wdShareDelta < 0) {
+    wdWeTitle = 'Hari Kerja Lebih Stabil · Rata-rata Akhir Pekan Turun';
+  } else {
+    wdWeTitle = 'Rata-rata Akhir Pekan Lebih Terjaga · Porsi Hari Kerja Naik';
+  }
   highlights.push({
     id: 'wd-we-shift',
     category: 'pergeseran',
-    title: wdShareDelta >= 0 ? 'Weekdays Lebih Tangguh · Share Naik' : 'Weekend Dominan · Kontribusi Menguat',
+    title: wdWeTitle,
     metric: `WD Avg ${fmtSignedPct(weekdays.avgGrowthPct)} vs WE Avg ${fmtSignedPct(weekend.avgGrowthPct)}`,
-    detail: `Porsi Weekdays berubah ${weekdays.share2025Pct.toFixed(1).replace('.', ',')}% → ${weekdays.share2026Pct.toFixed(1).replace('.', ',')}% (${wdShareDelta >= 0 ? '+' : ''}${wdShareDelta.toFixed(1).replace('.', ',')} pp). Puncak harian Des 2026: Tgl ${peakDay26?.label || '-'} (${peakDay26?.dow2026 || '-'}) ${fmtCompact(peakDay26?.sales2026 || 0)}${bestWd26 && bestWd26.day !== peakDay26?.day ? `; terbaik Weekdays Tgl ${bestWd26.label} (${bestWd26.dow2026}) ${fmtCompact(bestWd26.sales2026)}` : ''}.`,
+    detail: `Porsi Weekdays berubah ${weekdays.share2025Pct.toFixed(1).replace('.', ',')}% → ${weekdays.share2026Pct.toFixed(1).replace('.', ',')}% (${weekdays.days2026} vs ${weekdays.days2025} hari kerja; ${weekend.days2026} vs ${weekend.days2025} hari akhir pekan). Penjualan harian tertinggi Des 2026 jatuh pada Tgl ${peakDay26?.label || '-'} (${peakDay26?.dow2026 || '-'}) ${fmtCompact(peakDay26?.sales2026 || 0)}${bestWd26 && bestWd26.day !== peakDay26?.day ? `; tertinggi di hari kerja Tgl ${bestWd26.label} (${bestWd26.dow2026}) ${fmtCompact(bestWd26.sales2026)}` : ''}.`,
   });
 
-  // H3: Produk & Transaksi Besar Menonjol di Des 2026
+  // H3: Produk Terlaris di Des 2026
   const top3Art = topArticles2026.slice(0, 3);
   const topArt1 = top3Art[0];
   highlights.push({
     id: 'standout-products',
     category: 'produk',
-    title: 'Produk Pendorong Utama Des 2026',
+    title: 'Produk Terlaris di Des 2026',
     metric: topArt1 ? `${topArt1.deptCode} · ${fmtCompact(topArt1.sales2026)} (${Math.round(topArt1.qty2026)} u)` : '-',
     detail:
       top3Art.length > 0
         ? top3Art
             .map((a) => `${a.articleName} [${a.deptCode}] ${Math.round(a.qty2026)} u (${fmtCompact(a.sales2026)})`)
             .join(' · ')
-        : 'Belum ada rincian artikel Des 2026.',
+        : 'Belum ada rincian produk Des 2026.',
   });
 
-  // H4: Konsentrasi Kontraksi & Komposisi Kategori
+  // H4: Departemen dengan Penurunan Terbesar
   const topDropsByVal = [...decliningDepts].sort((a, b) => a.diffRp - b.diffRp).slice(0, 4);
   const topDropSum = topDropsByVal.reduce((s, d) => s + Math.abs(Math.min(0, d.diffRp)), 0);
   const totalDropAbs = Math.abs(Math.min(0, storeDiffRp));
@@ -1534,25 +1698,25 @@ function parseWeeklyStoreReport(
   highlights.push({
     id: 'contraction-focus',
     category: 'perhatian',
-    title: 'Konsentrasi Penurunan & Shift Kategori',
+    title: 'Departemen dengan Penurunan Terbesar',
     metric:
       topDropsByVal[0]
-        ? `${topDropsByVal.slice(0, 3).map((d) => d.deptCode).join(', ')} (${dropConcPct.toFixed(0)}% gap)`
+        ? `${topDropsByVal.slice(0, 3).map((d) => d.deptCode).join(', ')} (${dropConcPct.toFixed(0)}% selisih)`
         : 'Stabil',
-    detail: `Kontraksi nominal terbesar di ${topDropsByVal
+    detail: `Penurunan penjualan terbesar terjadi di ${topDropsByVal
       .map((d) => `${d.deptCode} (${fmtSignedCompact(d.diffRp)} / ${fmtSignedPct(d.growthPct)})`)
       .join(', ')}. Porsi Aksesoris ${aksDeltaPp >= 0 ? 'naik' : 'turun'} ${aksesorisShare2025Pct.toFixed(1).replace('.', ',')}% → ${aksesorisShare2026Pct.toFixed(1).replace('.', ',')}%.`,
   });
 
   const insights = highlights.map((h) => `${h.title} (${h.metric}): ${h.detail}`);
   const reviews = [
-    `Kejar gap Store ${fmtCompact(Math.abs(Math.min(0, storeDiffRp)))} terhadap periode setara Des 2025 dengan memaksimalkan trafik akhir pekan berikutnya (avg WE 2026 baru ${fmtCompact(weekend.avgPerDay2026)}/hari vs ${fmtCompact(weekend.avgPerDay2025)}/hari di Des 2025).`,
+    `Kejar kekurangan penjualan Store sebesar ${fmtCompact(Math.abs(Math.min(0, storeDiffRp)))} dibanding periode sama Des 2025 dengan memaksimalkan kunjungan akhir pekan berikutnya (rata-rata weekend 2026 baru ${fmtCompact(weekend.avgPerDay2026)}/hari vs ${fmtCompact(weekend.avgPerDay2025)}/hari di Des 2025).`,
     topDropsByVal.length > 0
-      ? `Prioritaskan pemulihan 4 departemen penyumbang penurunan terbesar (${topDropsByVal.map((d) => `${d.deptCode} ${d.deptName}`).join(', ')}) melalui penawaran proyek/B2B dan bundling furniture utama.`
-      : 'Pertahankan momentum pertumbuhan di seluruh departemen aktif hingga akhir Desember.',
+      ? `Fokus bantu 4 departemen yang turun paling dalam (${topDropsByVal.map((d) => `${d.deptCode} ${d.deptName}`).join(', ')}) lewat penawaran proyek/B2B dan paket bundling furniture utama.`
+      : 'Jaga tren positif di seluruh departemen aktif sampai akhir Desember.',
     growingDepts.length > 0
-      ? `Replikasi strategi penjualan departemen yang bertumbuh (${growingDepts.map((d) => d.deptCode).join(', ')}) serta jaga ketersediaan stok pada produk pendorong utama Des 2026.`
-      : 'Dorong konversi transaksi besar pada akhir pekan dan cross-selling Aksesoris.',
+      ? `Terapkan cara jual dari departemen yang sedang naik (${growingDepts.map((d) => d.deptCode).join(', ')}) dan pastikan stok produk terlaris Des 2026 tetap aman.`
+      : 'Dorong transaksi besar di akhir pekan dan tambah penjualan silang Aksesoris.',
   ];
 
   return {
@@ -4055,7 +4219,8 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
       trenDesemberRows,
       migrasiLuasanRows,
       parsedTargets,
-      storeRow
+      storeRow,
+      parsedWeeklySmt.totalMonthlyTarget
     );
 
     state.targets = parsedTargets;
@@ -7399,7 +7564,7 @@ function computeDashboard(params: {
         frequentTop[0]
           ? `${frequentTop[0].name} konsisten masuk 5 besar di ${fmtPct1(frequentTop[0].sharePct)} departemen (${frequentTop[0].deptCodes.slice(0, 8).join(', ')}${frequentTop[0].deptCodes.length > 8 ? ', dll.' : ''}) dengan rata-rata pencapaian ${fmtPct1(frequentTop[0].avgAchievementPct)}.`
           : `Pemetaan 5 teratas mencakup ${totalSmtByDeptCount} departemen bertarget.`,
-        `Terdapat ${frequentTop.filter((s) => s.count >= 5).length} SMT unggulan yang mendominasi 5 besar di ≥5 departemen berbeda sebagai motor penjualan lintas kategori.`,
+        `Terdapat ${frequentTop.filter((s) => s.count >= 5).length} SMT unggulan yang rutin masuk 5 besar di ≥5 departemen berbeda dan jadi penyumbang penjualan utama di banyak kategori.`,
       ];
 
       const smtDeptTopReviews: string[] = [

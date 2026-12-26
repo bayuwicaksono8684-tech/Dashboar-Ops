@@ -31,6 +31,7 @@ import { DownloadView } from './DownloadView';
 import { SmtDeptAchievementView } from './SmtDeptAchievementView';
 import { TrenDesemberView } from './TrenDesemberView';
 import { Compare2025vs2026View } from './Compare2025vs2026View';
+import { WeeklyView } from './WeeklyView';
 import { renderDeadstockSummarySlideJpg } from '../utils/deadstockSlideJpg';
 
 interface DashboardViewProps {
@@ -39,7 +40,7 @@ interface DashboardViewProps {
   dept: string;
   cmh: string;
   periode: string;
-  dashboardSection: 'store' | 'compare_2526' | 'people' | 'smt_dept' | 'tren' | 'download';
+  dashboardSection: 'store' | 'compare_2526' | 'people' | 'smt_dept' | 'weekly' | 'tren' | 'download';
   dsType: 'DS3' | 'DS6' | 'DS12';
   topProdRange: 'ytd' | 'month';
   onChangeDept: (dept: string) => void;
@@ -47,6 +48,7 @@ interface DashboardViewProps {
   onSelectCompare2526: () => void;
   onSelectPeople: () => void;
   onSelectSmtDept: () => void;
+  onSelectWeekly: () => void;
   onSelectTren: () => void;
   onSelectDownload: () => void;
   onChangeDsType: (dsType: 'DS3' | 'DS6' | 'DS12') => void;
@@ -69,6 +71,7 @@ export function DashboardView({
   onSelectCompare2526,
   onSelectPeople,
   onSelectSmtDept,
+  onSelectWeekly,
   onSelectTren,
   onSelectDownload,
   onChangeDsType,
@@ -407,6 +410,7 @@ export function DashboardView({
         onSelectCompare2526={onSelectCompare2526}
         onSelectPeople={onSelectPeople}
         onSelectSmtDept={onSelectSmtDept}
+        onSelectWeekly={onSelectWeekly}
         onSelectTren={onSelectTren}
         onSelectDownload={onSelectDownload}
       />
@@ -416,6 +420,12 @@ export function DashboardView({
       ) : dashboardSection === 'compare_2526' ? (
         <Compare2025vs2026View
           data={data.downloadReport?.cluster2025vs2026}
+          onRefreshSync={onRefreshSync}
+        />
+      ) : dashboardSection === 'weekly' ? (
+        <WeeklyView
+          data={data.downloadReport?.weeklySmt}
+          report={data.downloadReport}
           onRefreshSync={onRefreshSync}
         />
       ) : dashboardSection === 'tren' ? (
