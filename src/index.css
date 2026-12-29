@@ -294,98 +294,304 @@
   animation: none;
 }
 
-/* Mascot AI Assistant Waving & Speech Bubble Animations */
-@keyframes mascot-wave-rock {
-  0%,
-  100% {
-    transform: rotate(0deg) translateY(0px);
-  }
-  12% {
-    transform: rotate(-4deg) translateY(-2px);
-  }
-  24% {
-    transform: rotate(3.5deg) translateY(-3px);
-  }
-  36% {
-    transform: rotate(-3.5deg) translateY(-1px);
-  }
-  48% {
-    transform: rotate(2deg) translateY(-2px);
-  }
-  60% {
-    transform: rotate(0deg) translateY(0px);
+/* Mascot AI Assistant: 2 steps right -> wave + expressive text -> 2 steps left -> wave + expressive text */
+:root {
+  --mascot-range: 20px;
+}
+@media (min-width: 640px) {
+  :root {
+    --mascot-range: 36px;
   }
 }
 
-@keyframes mascot-arc-pulse {
-  0%,
-  100% {
-    opacity: 0;
-    transform: scale(0.86) rotate(-6deg);
+/* Horizontal 2-step patrol container (moves whole mascot + expressive text together) */
+@keyframes mascot-patrol-x {
+  /* Start at center (0) -> Step 1 right -> Step 2 right (+R) */
+  0% {
+    transform: translateX(0px);
   }
-  16% {
+  7% {
+    transform: translateX(calc(var(--mascot-range) * 0.52));
+  }
+  14% {
+    transform: translateX(var(--mascot-range));
+  }
+  /* Hold on right while waving & greeting */
+  44% {
+    transform: translateX(var(--mascot-range));
+  }
+  /* Step 1 left -> Step 2 left (-R) */
+  53% {
+    transform: translateX(0px);
+  }
+  62% {
+    transform: translateX(calc(var(--mascot-range) * -1));
+  }
+  /* Hold on left while waving & greeting */
+  90% {
+    transform: translateX(calc(var(--mascot-range) * -1));
+  }
+  /* Return 2 quick steps right back to center (0) */
+  95% {
+    transform: translateX(calc(var(--mascot-range) * -0.48));
+  }
+  100% {
+    transform: translateX(0px);
+  }
+}
+
+/* Vertical bounce & tilt: bouncy stride hops during walk + cheerful wave rock during stops */
+@keyframes mascot-body-action {
+  /* 2 bouncy walking steps RIGHT (0% - 14%) */
+  0% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  3.5% {
+    transform: translateY(-9px) rotate(5deg);
+  }
+  7% {
+    transform: translateY(0px) rotate(-1deg);
+  }
+  10.5% {
+    transform: translateY(-9px) rotate(5deg);
+  }
+  14% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  /* Stop RIGHT: wave enthusiastically (14% - 44%) */
+  19% {
+    transform: translateY(-2px) rotate(-5.5deg);
+  }
+  24% {
+    transform: translateY(-4px) rotate(5deg);
+  }
+  29% {
+    transform: translateY(-2px) rotate(-5deg);
+  }
+  34% {
+    transform: translateY(-4px) rotate(4.5deg);
+  }
+  39% {
+    transform: translateY(-2px) rotate(-4deg);
+  }
+  44% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  /* 2 bouncy walking steps LEFT (44% - 62%) */
+  48.5% {
+    transform: translateY(-10px) rotate(-5.5deg);
+  }
+  53% {
+    transform: translateY(0px) rotate(1deg);
+  }
+  57.5% {
+    transform: translateY(-10px) rotate(-5.5deg);
+  }
+  62% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  /* Stop LEFT: wave enthusiastically (62% - 90%) */
+  67% {
+    transform: translateY(-2px) rotate(5.5deg);
+  }
+  72% {
+    transform: translateY(-4px) rotate(-5deg);
+  }
+  77% {
+    transform: translateY(-2px) rotate(5deg);
+  }
+  82% {
+    transform: translateY(-4px) rotate(-4.5deg);
+  }
+  86% {
+    transform: translateY(-2px) rotate(4deg);
+  }
+  90% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  /* 2 light return steps RIGHT to center (90% - 100%) */
+  92.5% {
+    transform: translateY(-7px) rotate(4deg);
+  }
+  95% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  97.5% {
+    transform: translateY(-7px) rotate(4deg);
+  }
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+}
+
+/* Wave arcs show ONLY while stopped & waving (14%-44% and 62%-90%) */
+@keyframes mascot-arcs-sync {
+  0%,
+  14% {
+    opacity: 0;
+    transform: scale(0.75) rotate(-8deg);
+  }
+  18% {
+    opacity: 0.95;
+    transform: scale(1.05) rotate(0deg);
+  }
+  24% {
+    opacity: 0.35;
+    transform: scale(1.1) rotate(5deg);
+  }
+  30% {
+    opacity: 0.95;
+    transform: scale(1.04) rotate(-2deg);
+  }
+  36% {
+    opacity: 0.35;
+    transform: scale(1.08) rotate(4deg);
+  }
+  42% {
     opacity: 0.9;
     transform: scale(1) rotate(0deg);
   }
-  38% {
-    opacity: 0.3;
-    transform: scale(1.06) rotate(4deg);
+  45%,
+  62% {
+    opacity: 0;
+    transform: scale(0.75) rotate(-8deg);
   }
-  52% {
+  66% {
     opacity: 0.95;
-    transform: scale(1.02) rotate(0deg);
+    transform: scale(1.05) rotate(0deg);
   }
-  70% {
+  72% {
+    opacity: 0.35;
+    transform: scale(1.1) rotate(5deg);
+  }
+  78% {
+    opacity: 0.95;
+    transform: scale(1.04) rotate(-2deg);
+  }
+  84% {
+    opacity: 0.35;
+    transform: scale(1.08) rotate(4deg);
+  }
+  88% {
+    opacity: 0.9;
+    transform: scale(1) rotate(0deg);
+  }
+  91%,
+  100% {
     opacity: 0;
-    transform: scale(1.1) rotate(6deg);
+    transform: scale(0.75) rotate(-8deg);
   }
 }
 
-@keyframes mascot-bubble-float {
+/* Expressive floating text shows ONLY while stopped & waving (14%-43% and 62%-89%) */
+@keyframes mascot-text-sync {
   0%,
-  100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-3px);
-  }
-}
-
-@keyframes mascot-bubble-enter {
-  0% {
+  14% {
     opacity: 0;
-    transform: translate(6px, 8px) scale(0.92);
+    transform: translateY(10px) scale(0.7) rotate(-4deg);
   }
-  100% {
+  17.5% {
     opacity: 1;
-    transform: translate(0, 0) scale(1);
+    transform: translateY(-4px) scale(1.08) rotate(-2deg);
+  }
+  21% {
+    opacity: 1;
+    transform: translateY(0px) scale(1) rotate(-3deg);
+  }
+  27% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.03) rotate(-1deg);
+  }
+  33% {
+    opacity: 1;
+    transform: translateY(0px) scale(1) rotate(-3.5deg);
+  }
+  39% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.02) rotate(-2deg);
+  }
+  43.5%,
+  62% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.75) rotate(4deg);
+  }
+  65.5% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.08) rotate(2deg);
+  }
+  69% {
+    opacity: 1;
+    transform: translateY(0px) scale(1) rotate(3deg);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.03) rotate(1deg);
+  }
+  81% {
+    opacity: 1;
+    transform: translateY(0px) scale(1) rotate(3.5deg);
+  }
+  86% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.02) rotate(2deg);
+  }
+  89.5%,
+  100% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.72) rotate(-4deg);
   }
 }
 
-.mascot-wave-motion {
+.mascot-patrol-track {
+  animation: mascot-patrol-x 10s ease-in-out infinite;
+  will-change: transform;
+}
+
+.mascot-body-motion {
   transform-origin: 50% 94%;
-  animation: mascot-wave-rock 3.4s ease-in-out infinite;
+  animation: mascot-body-action 10s ease-in-out infinite;
   will-change: transform;
 }
 
 .mascot-wave-arcs {
   transform-origin: 20% 80%;
-  animation: mascot-arc-pulse 3.4s ease-in-out infinite;
+  animation: mascot-arcs-sync 10s ease-in-out infinite;
   will-change: transform, opacity;
 }
 
-.mascot-bubble-motion {
-  animation:
-    mascot-bubble-enter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both,
-    mascot-bubble-float 3.8s ease-in-out 0.5s infinite;
-  will-change: transform;
+.mascot-expressive-wrap {
+  font-family: 'Fredoka', 'Inter', sans-serif;
+  transform-origin: 50% 100%;
+  animation: mascot-text-sync 10s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.mascot-text-halo {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 4px #0f2744;
+  text-shadow:
+    0 3px 0 #0f2744,
+    0 6px 14px rgba(15, 39, 68, 0.45);
+}
+
+.mascot-text-sub {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3.5px #0f2744;
+  text-shadow:
+    0 2.5px 0 #0f2744,
+    0 5px 12px rgba(15, 39, 68, 0.45);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mascot-wave-motion,
-  .mascot-wave-arcs,
-  .mascot-bubble-motion {
+  .mascot-patrol-track,
+  .mascot-body-motion,
+  .mascot-wave-arcs {
     animation: none;
   }
+  .mascot-expressive-wrap {
+    animation: none;
+    opacity: 1;
+  }
 }
+
 
