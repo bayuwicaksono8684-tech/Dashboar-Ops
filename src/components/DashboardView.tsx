@@ -32,6 +32,7 @@ import { SmtDeptAchievementView } from './SmtDeptAchievementView';
 import { TrenDesemberView } from './TrenDesemberView';
 import { Compare2025vs2026View } from './Compare2025vs2026View';
 import { WeeklyView } from './WeeklyView';
+import { QnaView } from './QnaView';
 import { renderDeadstockSummarySlideJpg } from '../utils/deadstockSlideJpg';
 
 interface DashboardViewProps {
@@ -40,7 +41,7 @@ interface DashboardViewProps {
   dept: string;
   cmh: string;
   periode: string;
-  dashboardSection: 'store' | 'compare_2526' | 'people' | 'smt_dept' | 'weekly' | 'tren' | 'download';
+  dashboardSection: 'store' | 'compare_2526' | 'people' | 'smt_dept' | 'weekly' | 'tren' | 'download' | 'qna';
   dsType: 'DS3' | 'DS6' | 'DS12';
   topProdRange: 'ytd' | 'month';
   onChangeDept: (dept: string) => void;
@@ -51,6 +52,7 @@ interface DashboardViewProps {
   onSelectWeekly: () => void;
   onSelectTren: () => void;
   onSelectDownload: () => void;
+  onSelectQna: () => void;
   onChangeDsType: (dsType: 'DS3' | 'DS6' | 'DS12') => void;
   onChangeTopProdRange: (range: 'ytd' | 'month') => void;
   onOpenInput: (tab?: 'sale' | 'target' | 'deadstock' | 'category') => void;
@@ -74,6 +76,7 @@ export function DashboardView({
   onSelectWeekly,
   onSelectTren,
   onSelectDownload,
+  onSelectQna,
   onChangeDsType,
   onChangeTopProdRange,
   onOpenInput,
@@ -413,9 +416,17 @@ export function DashboardView({
         onSelectWeekly={onSelectWeekly}
         onSelectTren={onSelectTren}
         onSelectDownload={onSelectDownload}
+        onSelectQna={onSelectQna}
       />
 
-      {dashboardSection === 'download' && data.downloadReport ? (
+      {dashboardSection === 'qna' ? (
+        <QnaView
+          dept={dept}
+          periode={periode}
+          dsType={dsType}
+          lastSyncedAt={data.meta.lastSyncedAt}
+        />
+      ) : dashboardSection === 'download' && data.downloadReport ? (
         <DownloadView report={data.downloadReport} />
       ) : dashboardSection === 'compare_2526' ? (
         <Compare2025vs2026View

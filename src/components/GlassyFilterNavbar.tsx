@@ -42,6 +42,7 @@ import {
   Store,
   TrendingUp,
   ArrowLeftRight,
+  MessageCircleQuestion,
   type LucideIcon,
 } from 'lucide-react';
 import type { DepartmentOption, PeriodOption } from '../types/dashboard';
@@ -111,13 +112,13 @@ function getDepartmentIcon(code: string, name?: string): LucideIcon {
   return Shapes;
 }
 
-type GlassyMenuKey = 'dept' | 'compare_2526' | 'people' | 'smt_dept' | 'weekly' | 'tren' | 'periode' | 'download';
+type GlassyMenuKey = 'dept' | 'compare_2526' | 'people' | 'smt_dept' | 'weekly' | 'tren' | 'periode' | 'download' | 'qna';
 type GlassyDropdownKey = 'dept' | 'periode';
 
 interface GlassyFilterNavbarProps {
   dept: string;
   periode: string;
-  activeSection: 'store' | 'compare_2526' | 'people' | 'smt_dept' | 'weekly' | 'tren' | 'download';
+  activeSection: 'store' | 'compare_2526' | 'people' | 'smt_dept' | 'weekly' | 'tren' | 'download' | 'qna';
   departments: DepartmentOption[];
   periods: PeriodOption[];
   onChangeDept: (dept: string) => void;
@@ -128,6 +129,7 @@ interface GlassyFilterNavbarProps {
   onSelectWeekly: () => void;
   onSelectTren: () => void;
   onSelectDownload: () => void;
+  onSelectQna: () => void;
 }
 
 export function GlassyFilterNavbar({
@@ -144,6 +146,7 @@ export function GlassyFilterNavbar({
   onSelectWeekly,
   onSelectTren,
   onSelectDownload,
+  onSelectQna,
 }: GlassyFilterNavbarProps) {
   const prefersReducedMotion = useReducedMotion();
   const [hoveredKey, setHoveredKey] = useState<GlassyMenuKey | null>(null);
@@ -242,7 +245,9 @@ export function GlassyFilterNavbar({
               ? 'tren'
               : activeSection === 'download'
                 ? 'download'
-                : null);
+                : activeSection === 'qna'
+                  ? 'qna'
+                  : null);
 
   const handleItemPointerEnter = (key: GlassyMenuKey, pointerType: string) => {
     if (pointerType === 'mouse') {
@@ -289,6 +294,12 @@ export function GlassyFilterNavbar({
     setHoveredKey(null);
     setOpenMenu(null);
     onSelectDownload();
+  };
+
+  const handleQnaClick = () => {
+    setHoveredKey(null);
+    setOpenMenu(null);
+    onSelectQna();
   };
 
   return (
@@ -644,6 +655,39 @@ export function GlassyFilterNavbar({
                   strokeWidth={2}
                 />
                 <span className="relative z-10">Download</span>
+              </button>
+
+              {/* QNA (Tanya Data Dashboard) */}
+              <button
+                type="button"
+                onPointerEnter={(e) => handleItemPointerEnter('qna', e.pointerType)}
+                onClick={handleQnaClick}
+                aria-pressed={activeSection === 'qna'}
+                className={`relative px-2.5 sm:px-5 py-2 sm:py-2.5 rounded-full inline-flex items-center gap-1.5 sm:gap-2 text-[12px] sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70 ${
+                  activeSection === 'qna' || hoveredKey === 'qna'
+                    ? 'text-stone-950'
+                    : 'text-stone-900/90 hover:text-stone-950'
+                }`}
+              >
+                {activeIndicatorKey === 'qna' && (
+                  <motion.span
+                    layoutId="glassy-nav-pill-indicator"
+                    transition={
+                      prefersReducedMotion
+                        ? { duration: 0.01 }
+                        : { type: 'spring', stiffness: 430, damping: 32, mass: 0.72 }
+                    }
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-white/50 border border-white/65 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.92),0_4px_14px_rgba(28,20,12,0.1)]"
+                  />
+                )}
+                <MessageCircleQuestion
+                  className={`relative z-10 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 transition-colors ${
+                    activeSection === 'qna' ? 'text-[#1E4B6B]' : 'text-stone-800'
+                  }`}
+                  strokeWidth={2}
+                />
+                <span className="relative z-10">QNA</span>
               </button>
               </nav>
 

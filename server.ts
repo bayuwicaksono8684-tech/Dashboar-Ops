@@ -2,6 +2,7 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { GoogleGenAI } from '@google/genai';
 import type {
   CategoryItem,
   Cluster2025vs2026Code,
@@ -315,6 +316,27 @@ interface SheetState {
   cluster2025vs2026: Cluster2025vs2026Payload | null;
   weeklySmt: WeeklySmtReportPayload | null;
   weeklyStore: WeeklyStoreReportPayload | null;
+  paymentTypeByMonth: Record<string, Array<{ payBy: string; count: number; amount: number }>>;
+  cashPointLatest: {
+    year: number;
+    month: number;
+    totalAmount: number;
+    totalReceipts: number;
+    bySmt: Array<{ nik: string; name: string; amount: number; receipts: number }>;
+    nonSmt: Array<{ name: string; amount: number; receipts: number }>;
+    nonSmtTotal: number;
+    nonSmtReceipts: number;
+  } | null;
+  weeklyDailyExact: Array<{
+    date: string;
+    day: number;
+    netExclX: number;
+    grossExclX: number;
+    grossDeptX: number;
+    netDeptX: number;
+    receipts: number;
+    qty: number;
+  }>;
   lastSyncedAt: string;
   isSyncing: boolean;
   syncError: string | null;
@@ -339,6 +361,9 @@ const state: SheetState = {
   cluster2025vs2026: null,
   weeklySmt: null,
   weeklyStore: null,
+  paymentTypeByMonth: {},
+  cashPointLatest: null,
+  weeklyDailyExact: [],
   lastSyncedAt: '',
   isSyncing: false,
   syncError: null,
@@ -3687,6 +3712,11 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
           state.cluster2025vs2026 = cached.cluster2025vs2026 || null;
           state.weeklySmt = cached.weeklySmt || null;
           state.weeklyStore = cached.weeklyStore || null;
+          state.paymentTypeByMonth = cached.paymentTypeByMonth || {};
+          state.cashPointLatest = cached.cashPointLatest || null;
+          state.weeklyDailyExact = Array.isArray(cached.weeklyDailyExact)
+            ? cached.weeklyDailyExact
+            : [];
           state.lastSyncedAt = cached.lastSyncedAt || '';
         }
       } catch {
@@ -4300,8 +4330,174 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
     state.ruparupaRecords = parsedRuparupa;
     state.trenDesember = parsedTrenDesember;
     state.cluster2025vs2026 = parsedCluster2025vs2026;
+    // Build compact Payment Type summary by month & latest Cash Point per SMT (joined with WEEKLY)
+    const parsedPayByMonth: Record<string, Map<string, { count: number; amount: number }>> = {};
+    let latestPayYm = 0;
+    for (let i = 1; i < paymentTypeRows.length; i++) {
+      const row = paymentTypeRows[i];
+      if (!row || row.length < 7) continue;
+      const dateRaw = (row[1] || '').trim();
+      const receipt = (row[2] || '').trim();
+      const payBy = (row[4] || '').trim();
+      if (!payBy) continue;
+      const { month, year } = parseSaleDateAndMonth(dateRaw, receipt);
+      if (year < 2020 || month < 1 || month > 12) continue;
+      const ym = year * 100 + month;
+      if (ym > latestPayYm) latestPayYm = ym;
+      const ymKey = `${year}-${String(month).padStart(2, '0')}`;
+      if (!parsedPayByMonth[ymKey]) parsedPayByMonth[ymKey] = new Map();
+      const map = parsedPayByMonth[ymKey];
+      const amt = parsePaymentTypeAmount(row[6]);
+      const cur = map.get(payBy) || { count: 0, amount: 0 };
+      cur.count += 1;
+      cur.amount += amt;
+      map.set(payBy, cur);
+    }
+    const serializedPayByMonth: Record<string, Array<{ payBy: string; count: number; amount: number }>> = {};
+    for (const [k, m] of Object.entries(parsedPayByMonth)) {
+      serializedPayByMonth[k] = Array.from(m.entries())
+        .map(([payBy, v]) => ({ payBy, count: v.count, amount: Math.round(v.amount) }))
+        .sort((a, b) => b.amount - a.amount)
+        .slice(0, 30);
+    }
+
+    // Build exact daily breakdown from WEEKLY (incl/excl dept X) for QNA exact reconciliations
+    const dailyMap = new Map<
+      string,
+      { day: number; grossExclX: number; grossDeptX: number; receipts: Set<string>; qty: number }
+    >();
+    const recToKarWeekly = new Map<string, Map<string, number>>();
+    for (let i = weeklyDataStartIdx; i < weeklyRows.length; i++) {
+      const row = weeklyRows[i];
+      if (!row || row.length < 8) continue;
+      const kar = (row[1] || '').trim();
+      const qty = parseUsOrIdNumber(row[3]);
+      const gross = parseUsOrIdNumber(row[4]);
+      const dateRaw = (row[5] || '').trim();
+      const rec = (row[6] || '').trim();
+      const dept = normalizeDeptCode2026(row[7] || '');
+      if (rec && kar) {
+        if (!recToKarWeekly.has(rec)) recToKarWeekly.set(rec, new Map());
+        const km = recToKarWeekly.get(rec)!;
+        km.set(kar, (km.get(kar) || 0) + (dept === 'X' ? 0 : gross));
+      }
+      const recMatch = rec.match(/\.(\d{4})(\d{2})(\d{2})\./);
+      const dmyMatch = dateRaw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+      if (!recMatch && !dmyMatch) continue;
+      const { month: wM, year: wY, formatted: wFmt } = parseSaleDateAndMonth(dateRaw, rec);
+      if (wY < 2020 || wM < 1 || wM > 12) continue;
+      const dayNum = parseInt(wFmt.split('/')[0], 10) || 0;
+      const key = `${wY}-${String(wM).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+      const dCur = dailyMap.get(key) || {
+        day: dayNum,
+        grossExclX: 0,
+        grossDeptX: 0,
+        receipts: new Set<string>(),
+        qty: 0,
+      };
+      if (dept === 'X') {
+        dCur.grossDeptX += gross;
+      } else {
+        dCur.grossExclX += gross;
+        dCur.qty += qty;
+        if (rec) dCur.receipts.add(rec);
+      }
+      dailyMap.set(key, dCur);
+    }
+    const parsedWeeklyDailyExact = Array.from(dailyMap.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([date, v]) => ({
+        date,
+        day: v.day,
+        netExclX: Math.round(v.grossExclX / 1.11),
+        grossExclX: Math.round(v.grossExclX),
+        grossDeptX: Math.round(v.grossDeptX),
+        netDeptX: Math.round(v.grossDeptX / 1.11),
+        receipts: v.receipts.size,
+        qty: Math.round(v.qty),
+      }));
+
+    // Build Cash Point per SMT for the latest month in PAYMENT TYPE
+    let parsedCashPointLatest: SheetState['cashPointLatest'] = null;
+    if (latestPayYm > 0) {
+      const cpYear = Math.floor(latestPayYm / 100);
+      const cpMonth = latestPayYm % 100;
+      const smtSet = new Set(parsedSmtTargets.map((s) => String(s.nik).trim()));
+      const smtAcc = new Map<string, { nik: string; name: string; amount: number; receipts: number }>();
+      for (const s of parsedSmtTargets) {
+        smtAcc.set(String(s.nik).trim(), {
+          nik: String(s.nik).trim(),
+          name: s.name,
+          amount: 0,
+          receipts: 0,
+        });
+      }
+      const nonSmtAcc = new Map<string, { name: string; amount: number; receipts: number }>();
+      let cpTotalAmt = 0;
+      let cpTotalRecs = 0;
+      let nonSmtTotalAmt = 0;
+      let nonSmtTotalRecs = 0;
+      for (let i = 1; i < paymentTypeRows.length; i++) {
+        const row = paymentTypeRows[i];
+        if (!row || row.length < 7) continue;
+        const payBy = (row[4] || '').trim();
+        if (!/cash\s*point/i.test(payBy)) continue;
+        const dateRaw = (row[1] || '').trim();
+        const receipt = (row[2] || '').trim();
+        const { month, year } = parseSaleDateAndMonth(dateRaw, receipt);
+        if (year !== cpYear || month !== cpMonth) continue;
+        const amt = parsePaymentTypeAmount(row[6]);
+        cpTotalAmt += amt;
+        cpTotalRecs += 1;
+        const km = recToKarWeekly.get(receipt);
+        let chosen = (row[3] || '').trim() || '(Kasir)';
+        if (km && km.size > 0) {
+          chosen = Array.from(km.entries()).sort((a, b) => b[1] - a[1])[0][0];
+        }
+        const nik = chosen.split(' - ')[0].trim();
+        if (smtSet.has(nik)) {
+          const e = smtAcc.get(nik)!;
+          e.amount += amt;
+          e.receipts += 1;
+        } else {
+          const cleanName = chosen.includes(' - ') ? chosen.split(' - ').slice(1).join(' - ').trim() : chosen;
+          const ne = nonSmtAcc.get(cleanName) || { name: cleanName, amount: 0, receipts: 0 };
+          ne.amount += amt;
+          ne.receipts += 1;
+          nonSmtAcc.set(cleanName, ne);
+          nonSmtTotalAmt += amt;
+          nonSmtTotalRecs += 1;
+        }
+      }
+      if (cpTotalRecs > 0) {
+        parsedCashPointLatest = {
+          year: cpYear,
+          month: cpMonth,
+          totalAmount: Math.round(cpTotalAmt),
+          totalReceipts: cpTotalRecs,
+          bySmt: Array.from(smtAcc.values())
+            .map((x) => ({ ...x, amount: Math.round(x.amount) }))
+            .sort((a, b) => b.amount - a.amount),
+          nonSmt: Array.from(nonSmtAcc.values())
+            .map((x) => ({ ...x, amount: Math.round(x.amount) }))
+            .sort((a, b) => b.amount - a.amount),
+          nonSmtTotal: Math.round(nonSmtTotalAmt),
+          nonSmtReceipts: nonSmtTotalRecs,
+        };
+      }
+    }
+
     state.weeklySmt = parsedWeeklySmt;
     state.weeklyStore = parsedWeeklyStore;
+    if (Object.keys(serializedPayByMonth).length > 0) {
+      state.paymentTypeByMonth = serializedPayByMonth;
+    }
+    if (parsedCashPointLatest) {
+      state.cashPointLatest = parsedCashPointLatest;
+    }
+    if (parsedWeeklyDailyExact.length > 0) {
+      state.weeklyDailyExact = parsedWeeklyDailyExact;
+    }
     state.lastSyncedAt = new Date().toISOString();
 
     // Save disk cache for instant restarts
@@ -4328,6 +4524,9 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
           cluster2025vs2026: state.cluster2025vs2026,
           weeklySmt: state.weeklySmt,
           weeklyStore: state.weeklyStore,
+          paymentTypeByMonth: state.paymentTypeByMonth,
+          cashPointLatest: state.cashPointLatest,
+          weeklyDailyExact: state.weeklyDailyExact,
           lastSyncedAt: state.lastSyncedAt,
         })
       );
@@ -8764,6 +8963,335 @@ export function registerApiRoutes() {
     broadcastEvent('data-updated', { type: 'sync-pending', syncedCount });
 
     res.json({ ok: !lastError, syncedCount, error: lastError });
+  });
+
+  // Server-side QNA endpoint powered by Gemini API (@google/genai Interactions API)
+  const qnaAi = new GoogleGenAI({
+    apiKey: process.env.GEMINI_API_KEY,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+
+  const buildQnaContext = (
+    question: string,
+    ctx: { dept: string; periode: string; dsType: 'DS3' | 'DS6' | 'DS12' }
+  ): string => {
+    const fmtRp = (n: number) => `Rp${Math.round(n || 0).toLocaleString('id-ID')}`;
+    const fmtPct = (n: number) => `${(Number.isFinite(n) ? n : 0).toFixed(2).replace('.', ',')}%`;
+
+    const storePayload = computeDashboard({
+      dept: 'ALL',
+      cmh: 'Semua CMH',
+      periode: ctx.periode || '11',
+      dsType: 'DS3',
+      topProdRange: ctx.periode === 'YTD' ? 'ytd' : 'month',
+    });
+    const ds6Payload = computeDashboard({
+      dept: 'ALL',
+      cmh: 'Semua CMH',
+      periode: ctx.periode || '11',
+      dsType: 'DS6',
+      topProdRange: 'month',
+    });
+    const ds12Payload = computeDashboard({
+      dept: 'ALL',
+      cmh: 'Semua CMH',
+      periode: ctx.periode || '11',
+      dsType: 'DS12',
+      topProdRange: 'month',
+    });
+
+    const lines: string[] = [];
+    lines.push(`=== STATUS SINKRONISASI ===`);
+    lines.push(`Terakhir disinkronkan: ${state.lastSyncedAt || 'belum diketahui'}`);
+    lines.push(`Filter aktif pengguna: Dept=${ctx.dept}, Periode=${ctx.periode}, Deadstock=${ctx.dsType}`);
+
+    // 1. Store Monthly & YTD (TARGET 2026)
+    lines.push(`\n=== RINGKASAN STORE 2026 (TAB TARGET 2026, NETT EX-PPN) ===`);
+    if (state.storeTargetRow) {
+      for (let m = 1; m <= 12; m++) {
+        const mv = state.storeTargetRow.monthly[m];
+        if (!mv) continue;
+        lines.push(
+          `- ${MONTH_SHORT_ID[m]} 2026: Net Sales=${fmtRp(mv.netSales)}, Target=${fmtRp(mv.target)}, Achv=${mv.achievementStr || fmtPct(mv.target > 0 ? (mv.netSales / mv.target) * 100 : 0)}`
+        );
+      }
+      lines.push(
+        `- YTD 2026: Net Sales=${fmtRp(state.storeTargetRow.ytdNetSales)}, Target=${fmtRp(state.storeTargetRow.ytdTarget)}, Achv=${fmtPct(state.storeTargetRow.ytdTarget > 0 ? (state.storeTargetRow.ytdNetSales / state.storeTargetRow.ytdTarget) * 100 : 0)}, Luas=${state.storeTargetRow.areaSqm} m2`
+      );
+    }
+
+    // 2. All Departments (selected period + YTD + SQM)
+    lines.push(`\n=== PERFORMA SEMUA DEPARTEMEN (PERIODE YTD 2026 & LUAS SQM) ===`);
+    for (const t of state.targets) {
+      const m11 = t.monthly[11];
+      const m12 = t.monthly[12];
+      const ytdAchv = t.ytdTarget > 0 ? (t.ytdNetSales / t.ytdTarget) * 100 : 0;
+      const prodSqm = t.areaSqm > 0 ? t.ytdNetSales / t.areaSqm : 0;
+      lines.push(
+        `- ${t.deptCode} ${t.deptName} (${t.category || '-'}): YTD=${fmtRp(t.ytdNetSales)}/${fmtRp(t.ytdTarget)} (${fmtPct(ytdAchv)}), Nov=${fmtRp(m11?.netSales || 0)}/${fmtRp(m11?.target || 0)}, Des(TargetTab)=${fmtRp(m12?.netSales || 0)}/${fmtRp(m12?.target || 0)}, Luas=${t.areaSqm}m2, ProdSQM_YTD=${fmtRp(prodSqm)}/m2`
+      );
+    }
+
+    // 3. Weekly Store (live running month, e.g. 01-28 Des 2026)
+    const ws = state.weeklyStore;
+    if (ws && ws.hasData) {
+      lines.push(`\n=== WEEKLY STORE LIVE (${ws.dateRangeLabel} ${ws.year2026}, STRICTLY NETT EX-PPN, TANPA DEPT X) ===`);
+      lines.push(
+        `Store Nett ${ws.year2026}=${fmtRp(ws.storeSales2026)} vs ${ws.year2025}=${fmtRp(ws.storeSales2025)} (Growth=${fmtPct(ws.storeGrowthPct)}), Target ${ws.monthLabel} ${ws.year2026}=${fmtRp(ws.storeTargetDes2026)}, Achv=${fmtPct(ws.storeAchvDes2026Pct)}`
+      );
+      lines.push(
+        `Furniture: 2026=${fmtRp(ws.furniture2026)} (share ${fmtPct(ws.furnitureShare2026Pct)}, growth ${fmtPct(ws.furnitureGrowthPct)}) | Aksesoris: 2026=${fmtRp(ws.aksesoris2026)} (share ${fmtPct(ws.aksesorisShare2026Pct)}, growth ${fmtPct(ws.aksesorisGrowthPct)})`
+      );
+      lines.push(
+        `Weekdays: avg/hari 2026=${fmtRp(ws.weekdays.avgPerDay2026)} (${ws.weekdays.days2026} hari, total ${fmtRp(ws.weekdays.total2026)}) vs 2025=${fmtRp(ws.weekdays.avgPerDay2025)} (growth ${fmtPct(ws.weekdays.avgGrowthPct)})`
+      );
+      lines.push(
+        `Weekend: avg/hari 2026=${fmtRp(ws.weekend.avgPerDay2026)} (${ws.weekend.days2026} hari, total ${fmtRp(ws.weekend.total2026)}) vs 2025=${fmtRp(ws.weekend.avgPerDay2025)} (growth ${fmtPct(ws.weekend.avgGrowthPct)})`
+      );
+      lines.push(`Per Departemen Weekly (${ws.dateRangeLabel}):`);
+      for (const d of ws.departments) {
+        lines.push(
+          `  - ${d.deptCode} ${d.deptName}: 2026=${fmtRp(d.sales2026)}, 2025=${fmtRp(d.sales2025)}, Growth=${fmtPct(d.growthPct)}, Share2026=${fmtPct(d.share2026Pct)}`
+        );
+      }
+      if (ws.topArticles2026?.length > 0) {
+        lines.push(`Top 10 Artikel Weekly ${ws.monthLabel} ${ws.year2026}:`);
+        for (const a of ws.topArticles2026.slice(0, 10)) {
+          lines.push(`  - ${a.articleCode} ${a.articleName} (${a.deptCode}): qty=${a.qty2026}, net=${fmtRp(a.sales2026)}`);
+        }
+      }
+    }
+
+    // 4. Exact daily sales from WEEKLY (incl. Dept X comparison)
+    if (state.weeklyDailyExact.length > 0) {
+      lines.push(`\n=== PENJUALAN HARIAN EXACT DARI SHEET WEEKLY (EX-PPN & GROSS) ===`);
+      for (const day of state.weeklyDailyExact) {
+        lines.push(
+          `- ${day.date}: Nett_excl_X=${fmtRp(day.netExclX)}, Gross_excl_X=${fmtRp(day.grossExclX)}, DeptX_Nett=${fmtRp(day.netDeptX)} (Gross=${fmtRp(day.grossDeptX)}), Nett_incl_X=${fmtRp(day.netExclX + day.netDeptX)}, Struk=${day.receipts}, Qty=${day.qty}`
+        );
+      }
+    }
+
+    // 5. Weekly SMT
+    if (state.weeklySmt && state.weeklySmt.hasData) {
+      const wm = state.weeklySmt;
+      lines.push(`\n=== WEEKLY SMT (${wm.dateRangeLabel} ${wm.monthLabel}) ===`);
+      lines.push(
+        `Total Nett=${fmtRp(wm.totalNettSales)}, Total Target=${fmtRp(wm.totalMonthlyTarget)}, Achv=${fmtPct(wm.overallAchievementPct)}, Standar=${wm.standardPct}%, BasketSizeStore=${fmtRp(wm.storeBasketSize || 0)}`
+      );
+      for (const s of wm.smts) {
+        lines.push(
+          `  - ${s.name} (${s.nik}): Nett=${fmtRp(s.nettSales)}, Target=${fmtRp(s.monthlyTarget)}, Achv=${fmtPct(s.achievementPct)}, Qty=${s.qty}, Struk=${s.receipts}, ZeroDept=${s.zeroDeptCount}, BasketSize=${fmtRp(s.basketSize || 0)}`
+        );
+      }
+    }
+
+    // 6. Deadstock & Deadstock Terjual (DS3 / DS6 / DS12)
+    lines.push(`\n=== DEADSTOCK & DEADSTOCK TERJUAL (PERIODE: ${state.deadstockPeriodBanner}) ===`);
+    for (const [label, p] of [
+      ['DS3 (3 Bln)', storePayload.deadstock],
+      ['DS6 (6 Bln)', ds6Payload.deadstock],
+      ['DS12 (12 Bln)', ds12Payload.deadstock],
+    ] as const) {
+      const s = p.sold;
+      lines.push(
+        `${label}: TotalSKU=${p.skuCount}/${p.allSku} (${fmtPct(p.pctSkuDs)}), StockQty=${p.totalStockQty} pcs | Terjual ${s?.monthFullLabel || '-'}: ${s?.totalSoldQty || 0} pcs / ${s?.totalPrevDsQty || 0} QtyDS (${s?.totalSoldSkus || 0} SKU), Nett=${fmtRp(s?.totalSoldAmount || 0)}`
+      );
+      const topDepts = (s?.byDepartment || []).slice(0, 8);
+      if (topDepts.length > 0) {
+        lines.push(
+          `  Top Dept Terjual: ${topDepts.map((d) => `${d.deptCode}(${d.soldQty}pcs/${d.soldSkus}SKU/${fmtRp(d.soldAmount)})`).join(', ')}`
+        );
+      }
+    }
+
+    // 7. People & SMT (YTD / Active Period)
+    if (storePayload.people?.ytdSmt) {
+      const ps = storePayload.people.ytdSmt;
+      lines.push(`\n=== PEOPLE & PERFORMA 18 SMT (PERIODE: ${ps.periodLabel}) ===`);
+      for (const smt of ps.items.slice(0, 18)) {
+        lines.push(
+          `  - ${smt.name}: Sales=${fmtRp(smt.achvmnt)}, Target=${fmtRp(smt.target)}, Achv=${fmtPct(smt.achievementPct)}, Qty=${smt.qty}, Struk=${smt.receipts}`
+        );
+      }
+    }
+
+    // 8. Financing & Ruparupa
+    if (storePayload.financing) {
+      const fin = storePayload.financing;
+      lines.push(`\n=== FINANCING (YTD 2026 & BULAN TERAKHIR) ===`);
+      lines.push(
+        `YTD: ${fmtRp(fin.totalYtdAmount)} (${fin.totalYtdTransactions} trx) | ${fin.prevMonthLabel}: ${fmtRp(fin.totalPrevMonthAmount)} (${fin.totalPrevMonthTransactions} trx)`
+      );
+      for (const it of fin.items) {
+        lines.push(
+          `  - ${it.name}: YTD=${fmtRp(it.ytdAmount)} (${it.ytdTransactions} trx), ${fin.prevMonthLabel}=${fmtRp(it.prevMonthAmount)} (${it.prevMonthTransactions} trx)`
+        );
+      }
+    }
+    const rrDes = state.ruparupaRecords.filter((r) => r.year === 2026 && r.month === 12);
+    const rrNov = state.ruparupaRecords.filter((r) => r.year === 2026 && r.month === 11);
+    const rrYtd = state.ruparupaRecords.filter((r) => r.year === 2026);
+    lines.push(
+      `Ruparupa 2026: YTD=${fmtRp(rrYtd.reduce((a, b) => a + b.amount, 0))} (${rrYtd.length} trx), Nov=${fmtRp(rrNov.reduce((a, b) => a + b.amount, 0))} (${rrNov.length} trx), Des=${fmtRp(rrDes.reduce((a, b) => a + b.amount, 0))} (${rrDes.length} trx)`
+    );
+
+    // 9. Payment Type breakdown (latest 2 months) & Cash Point per SMT
+    const payMonths = Object.keys(state.paymentTypeByMonth).sort().slice(-2);
+    for (const ym of payMonths) {
+      lines.push(`\n=== PAYMENT TYPE (${ym}) ===`);
+      for (const pt of (state.paymentTypeByMonth[ym] || []).slice(0, 18)) {
+        lines.push(`  - ${pt.payBy}: ${fmtRp(pt.amount)} (${pt.count} baris)`);
+      }
+    }
+    if (state.cashPointLatest) {
+      const cp = state.cashPointLatest;
+      lines.push(
+        `\n=== CASH POINT PER SMT (${cp.year}-${String(cp.month).padStart(2, '0')}, TOTAL ${fmtRp(cp.totalAmount)} / ${cp.totalReceipts} STRUK) ===`
+      );
+      cp.bySmt.forEach((s, idx) => {
+        lines.push(`  ${idx + 1}. ${s.name}: ${fmtRp(s.amount)} (${s.receipts} struk)`);
+      });
+      lines.push(
+        `  Non-SMT / Kasir (${fmtRp(cp.nonSmtTotal)} / ${cp.nonSmtReceipts} struk): ${cp.nonSmt.map((n) => `${n.name} ${fmtRp(n.amount)} (${n.receipts})`).join(', ')}`
+      );
+    }
+
+    // 10. Active filter CMH & Top Products
+    lines.push(`\n=== CMH & TOP PRODUK (PERIODE AKTIF: ${storePayload.topProducts.monthLabel}) ===`);
+    lines.push(
+      `CMH Store (${storePayload.cmhComposition.periodLabel}): ${storePayload.cmhComposition.items.map((c) => `${c.label}=${fmtRp(c.amount)} (${fmtPct(c.pct)})`).join(', ')}`
+    );
+    for (const p of storePayload.topProducts.rows.slice(0, 8)) {
+      lines.push(`  - TopProd ${p.rank}: ${p.articleCode} ${p.articleName} = ${fmtRp(p.value)} (${fmtPct(p.contributionPct)})`);
+    }
+
+    // 11. 2025 vs 2026 Cluster Summary
+    const cl = state.cluster2025vs2026;
+    if (cl && cl.hasData) {
+      lines.push(`\n=== PERBANDINGAN 2025 VS 2026 (CLUSTER) ===`);
+      lines.push(
+        `Label=${cl.periodLabel}, Sales2025=${fmtRp(cl.storeSales2025)} (Achv=${fmtPct(cl.storeAch2025Pct)}), Sales2026=${fmtRp(cl.storeSales2026)} (Achv=${fmtPct(cl.storeAch2026Pct)}), SQM2025=${cl.storeSqm2025}m2, SQM2026=${cl.storeSqm2026}m2 (${fmtPct(cl.storeSqmChangePct)}), Cluster=${cl.storeClusterLabel}`
+      );
+    }
+
+    // 12. Dynamic keyword lookup for specific article codes or product names
+    const artMatches = question.match(/\b(1\d{7}|7\d{7}|X\d{6})\b/gi);
+    if (artMatches && artMatches.length > 0) {
+      const uniqueCodes = Array.from(new Set(artMatches.map((x) => x.toUpperCase()))).slice(0, 5);
+      lines.push(`\n=== DETAIL ARTIKEL YANG DISEBUT ===`);
+      for (const code of uniqueCodes) {
+        const wRows = state.weeklyArticleSales.filter((r) => r.articleCode === code);
+        const wQty = wRows.reduce((a, b) => a + b.quantity, 0);
+        const wNet = wRows.reduce((a, b) => a + b.amount, 0);
+        const dsRow = state.deadstockItems.find(
+          (d) => d.article.toUpperCase() === code || (d.unit || '').toUpperCase() === code
+        );
+        lines.push(
+          `- ${code}: WeeklyQty=${wQty}, WeeklyNett=${fmtRp(wNet)}${dsRow ? `, Deadstock=${dsRow.description} (dept=${dsRow.deptCode}, stock=${dsRow.stockQty}, DS3=${dsRow.ds3}, DS6=${dsRow.ds6}, DS12=${dsRow.ds12})` : ''}`
+        );
+      }
+    }
+
+    return lines.join('\n');
+  };
+
+  app.post('/api/qna', async (req, res) => {
+    try {
+      const rawQuestion = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+      if (!rawQuestion) {
+        return res.status(400).json({ error: 'Pertanyaan tidak boleh kosong.' });
+      }
+      if (rawQuestion.length > 1000) {
+        return res.status(400).json({ error: 'Pertanyaan terlalu panjang (maksimal 1.000 karakter).' });
+      }
+
+      if (!process.env.GEMINI_API_KEY) {
+        return res.status(503).json({
+          error: 'Layanan QNA belum terkonfigurasi. Silakan periksa GEMINI_API_KEY di pengaturan Secrets.',
+        });
+      }
+
+      if (state.targets.length === 0 && !state.isSyncing) {
+        await loadSpreadsheetData();
+      }
+
+      const rawCtx = req.body?.context || {};
+      const dept = String(rawCtx.dept || 'ALL').toUpperCase();
+      const periode = String(rawCtx.periode || '11');
+      const dsRaw = String(rawCtx.dsType || 'DS3').toUpperCase();
+      const dsType: 'DS3' | 'DS6' | 'DS12' =
+        dsRaw === 'DS6' ? 'DS6' : dsRaw === 'DS12' ? 'DS12' : 'DS3';
+
+      const dataSnapshot = buildQnaContext(rawQuestion, { dept, periode, dsType });
+
+      const rawHistory = Array.isArray(req.body?.history) ? req.body.history.slice(-8) : [];
+      const historyText = rawHistory
+        .filter(
+          (h: unknown): h is { role: 'user' | 'assistant'; text: string } =>
+            Boolean(h) &&
+            typeof h === 'object' &&
+            ((h as { role?: string }).role === 'user' || (h as { role?: string }).role === 'assistant') &&
+            typeof (h as { text?: string }).text === 'string'
+        )
+        .map((h: { role: 'user' | 'assistant'; text: string }) =>
+          `${h.role === 'user' ? 'Pengguna' : 'Asisten'}: ${h.text.slice(0, 800)}`
+        )
+        .join('\n');
+
+      const systemInstruction = [
+        'Kamu adalah asisten analitik internal untuk Dashboard Sales per Departemen (Informa Living Plaza Cinere).',
+        'Jawab SEMUA pertanyaan dalam Bahasa Indonesia yang santai, jelas, langsung ke inti, dan profesional.',
+        'Gunakan HANYA angka dan fakta dari DATA DASHBOARD LIVE yang diberikan. Jangan mengarang angka yang tidak ada.',
+        'Jika pengguna menanyakan angka yang tidak tersedia di snapshot, jelaskan secara singkat apa yang tersedia dan sebutkan keterbatasannya.',
+        'Secara default, angka penjualan adalah Nett ex-PPN (tanpa dept X); jika relevan (misalnya saat membandingkan dengan sistem atau ditanya Gross), sebutkan keduanya dengan jelas.',
+        'Format jawaban rapi menggunakan poin singkat atau tabel Markdown sederhana (bila membandingkan banyak item). Hindari kalimat bertele-tele dan jangan pernah gunakan frasa "Motor Pertumbuhan".',
+      ].join(' ');
+
+      const promptInput = [
+        `DATA DASHBOARD LIVE:\n${dataSnapshot}`,
+        historyText ? `\nRIWAYAT PERCAKAPAN:\n${historyText}` : '',
+        `\nPERTANYAAN PENGGUNA:\n${rawQuestion}`,
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const interaction = await qnaAi.interactions.create({
+        model: 'gemini-helium',
+        input: promptInput,
+        system_instruction: systemInstruction,
+        generation_config: { thinking_level: 'low' },
+        store: false,
+      });
+
+      const answer = (interaction.output_text || '').trim();
+      if (!answer) {
+        return res.status(502).json({
+          error: 'Tidak ada jawaban yang dihasilkan. Silakan coba rumuskan ulang pertanyaan.',
+        });
+      }
+
+      return res.json({
+        answer,
+        lastSyncedAt: state.lastSyncedAt,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error('[/api/qna] error:', msg);
+      if (/403|PERMISSION_DENIED|API_KEY_INVALID|API key/i.test(msg)) {
+        return res.status(403).json({
+          error: 'Kunci API Gemini tidak valid atau belum aktif. Silakan periksa di Settings > Secrets.',
+        });
+      }
+      if (/429|RESOURCE_EXHAUSTED|quota/i.test(msg)) {
+        return res.status(429).json({
+          error: 'Kuota API sedang penuh. Silakan coba lagi sebentar atau periksa paket API di Settings > Secrets.',
+        });
+      }
+      return res.status(500).json({
+        error: 'Gagal memproses pertanyaan saat ini. Silakan coba beberapa saat lagi.',
+      });
+    }
   });
 
   return app;

@@ -15,7 +15,7 @@ export default function App() {
   const [cmh] = useState('Semua CMH');
   const [periode, setPeriode] = useState('11');
   const [dashboardSection, setDashboardSection] = useState<
-    'store' | 'compare_2526' | 'people' | 'smt_dept' | 'weekly' | 'tren' | 'download'
+    'store' | 'compare_2526' | 'people' | 'smt_dept' | 'weekly' | 'tren' | 'download' | 'qna'
   >('store');
   const [dsType, setDsType] = useState<'DS3' | 'DS6' | 'DS12'>('DS3');
   const [topProdRange, setTopProdRange] = useState<'ytd' | 'month'>('month');
@@ -149,6 +149,10 @@ export default function App() {
     setDashboardSection('download');
   };
 
+  const handleSelectQna = () => {
+    setDashboardSection('qna');
+  };
+
   const handleOpenInput = (tab: InputTab = 'sale') => {
     setInputTab(tab);
     setActiveView('input');
@@ -219,6 +223,7 @@ export default function App() {
               onSelectWeekly={handleSelectWeekly}
               onSelectTren={handleSelectTren}
               onSelectDownload={handleSelectDownload}
+              onSelectQna={handleSelectQna}
               onChangeDsType={setDsType}
               onChangeTopProdRange={setTopProdRange}
               onOpenInput={handleOpenInput}
