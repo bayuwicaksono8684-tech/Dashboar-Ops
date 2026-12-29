@@ -5,6 +5,7 @@ import type { AppView } from './components/TopBar';
 import { DashboardView } from './components/DashboardView';
 import { InputDataView, type InputTab } from './components/InputDataView';
 import { SpreadsheetView } from './components/SpreadsheetView';
+import { MascotAssistant } from './components/MascotAssistant';
 
 export default function App() {
   const [activeView, setActiveView] = useState<AppView>('dashboard');
@@ -247,6 +248,15 @@ export default function App() {
           {activeView === 'spreadsheet' && <SpreadsheetView />}
         </main>
       </div>
+
+      <MascotAssistant
+        visible={!(activeView === 'dashboard' && dashboardSection === 'qna')}
+        onOpenQna={() => {
+          setActiveView('dashboard');
+          setDashboardSection('qna');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
     </div>
   );
 }
