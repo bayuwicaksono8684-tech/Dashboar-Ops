@@ -35,7 +35,7 @@ const STARTER_QUESTIONS = [
 
 function renderInlineFormatting(text: string): ReactNode[] {
   const parts: ReactNode[] = [];
-  const regex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  const regex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
   let lastIdx = 0;
   let match: RegExpExecArray | null;
   let k = 0;
@@ -58,6 +58,12 @@ function renderInlineFormatting(text: string): ReactNode[] {
         >
           {token.slice(1, -1)}
         </code>
+      );
+    } else if (token.startsWith('*') && token.endsWith('*')) {
+      parts.push(
+        <em key={k++} className="italic text-[#475569]">
+          {token.slice(1, -1)}
+        </em>
       );
     }
     lastIdx = match.index + token.length;

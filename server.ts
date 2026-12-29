@@ -9116,7 +9116,7 @@ export function registerApiRoutes() {
       }
     }
 
-    // 8. Financing & Ruparupa
+    // 8. Financing (incl. live current running month) & Ruparupa
     if (storePayload.financing) {
       const fin = storePayload.financing;
       lines.push(`\n=== FINANCING (YTD 2026 & BULAN TERAKHIR) ===`);
@@ -9129,6 +9129,23 @@ export function registerApiRoutes() {
         );
       }
     }
+    const finDes = state.financingRecords.filter((r) => r.year === 2026 && r.month === 12);
+    if (finDes.length > 0) {
+      const byProv = new Map<string, { amount: number; count: number }>();
+      let totalDes = 0;
+      for (const r of finDes) {
+        totalDes += r.amount;
+        const cur = byProv.get(r.providerCode) || { amount: 0, count: 0 };
+        cur.amount += r.amount;
+        cur.count += 1;
+        byProv.set(r.providerCode, cur);
+      }
+      const provList = Array.from(byProv.entries())
+        .sort((a, b) => b[1].amount - a[1].amount)
+        .map(([code, v]) => `${code}=${fmtRp(v.amount)} (${v.count} trx)`)
+        .join(', ');
+      lines.push(`Financing LIVE Des 2026: Total=${fmtRp(totalDes)} (${finDes.length} trx) | Rincian: ${provList}`);
+    }
     const rrDes = state.ruparupaRecords.filter((r) => r.year === 2026 && r.month === 12);
     const rrNov = state.ruparupaRecords.filter((r) => r.year === 2026 && r.month === 11);
     const rrYtd = state.ruparupaRecords.filter((r) => r.year === 2026);
@@ -9140,7 +9157,7 @@ export function registerApiRoutes() {
     const payMonths = Object.keys(state.paymentTypeByMonth).sort().slice(-2);
     for (const ym of payMonths) {
       lines.push(`\n=== PAYMENT TYPE (${ym}) ===`);
-      for (const pt of (state.paymentTypeByMonth[ym] || []).slice(0, 18)) {
+      for (const pt of (state.paymentTypeByMonth[ym] || []).slice(0, 30)) {
         lines.push(`  - ${pt.payBy}: ${fmtRp(pt.amount)} (${pt.count} baris)`);
       }
     }
@@ -9166,13 +9183,19 @@ export function registerApiRoutes() {
       lines.push(`  - TopProd ${p.rank}: ${p.articleCode} ${p.articleName} = ${fmtRp(p.value)} (${fmtPct(p.contributionPct)})`);
     }
 
-    // 11. 2025 vs 2026 Cluster Summary
+    // 11. 2025 vs 2026 Cluster Summary & Per-Department Comparison
     const cl = state.cluster2025vs2026;
     if (cl && cl.hasData) {
-      lines.push(`\n=== PERBANDINGAN 2025 VS 2026 (CLUSTER) ===`);
+      lines.push(`\n=== PERBANDINGAN 2025 VS 2026 PER DEPARTEMEN (CLUSTER: ${cl.periodLabel}) ===`);
       lines.push(
-        `Label=${cl.periodLabel}, Sales2025=${fmtRp(cl.storeSales2025)} (Achv=${fmtPct(cl.storeAch2025Pct)}), Sales2026=${fmtRp(cl.storeSales2026)} (Achv=${fmtPct(cl.storeAch2026Pct)}), SQM2025=${cl.storeSqm2025}m2, SQM2026=${cl.storeSqm2026}m2 (${fmtPct(cl.storeSqmChangePct)}), Cluster=${cl.storeClusterLabel}`
+        `Store Total: 2025=${fmtRp(cl.storeSales2025)}/${fmtRp(cl.storeTarget2025)} (${fmtPct(cl.storeAch2025Pct)}, ${cl.storeSqm2025}m2) vs 2026=${fmtRp(cl.storeSales2026)}/${fmtRp(cl.storeTarget2026)} (${fmtPct(cl.storeAch2026Pct)}, ${cl.storeSqm2026}m2, SQM ${fmtPct(cl.storeSqmChangePct)}), Cluster=${cl.storeClusterLabel}`
       );
+      for (const d of cl.departments || []) {
+        const codes = d.newCodes?.length ? d.newCodes.join('+') : d.oldCodes.join('+');
+        lines.push(
+          `  - ${codes} ${d.deptName} (${d.category || '-'}): 2025=${fmtRp(d.sales2025)}/${fmtRp(d.target2025)} (${fmtPct(d.ach2025Pct)}, ${d.sqm2025}m2) | 2026=${fmtRp(d.sales2026)}/${fmtRp(d.target2026)} (${fmtPct(d.ach2026Pct)}, ${d.sqm2026}m2) | Cluster=${d.clusterLabel}`
+        );
+      }
     }
 
     // 12. Dynamic keyword lookup for specific article codes or product names
@@ -9256,12 +9279,21 @@ export function registerApiRoutes() {
         .filter(Boolean)
         .join('\n');
 
-      const interaction = await qnaAi.interactions.create({
-        model: 'gemini-helium',
-        input: promptInput,
-        system_instruction: systemInstruction,
-        generation_config: { thinking_level: 'low' },
-        store: false,
+      const timeoutMs = 45_000;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const interaction = await Promise.race([
+        qnaAi.interactions.create({
+          model: 'gemini-helium',
+          input: promptInput,
+          system_instruction: systemInstruction,
+          generation_config: { thinking_level: 'low' },
+          store: false,
+        }),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('QNA_TIMEOUT')), timeoutMs);
+        }),
+      ]).finally(() => {
+        if (timer) clearTimeout(timer);
       });
 
       const answer = (interaction.output_text || '').trim();
@@ -9278,6 +9310,16 @@ export function registerApiRoutes() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error('[/api/qna] error:', msg);
+      if (msg === 'QNA_TIMEOUT') {
+        return res.status(504).json({
+          error: 'Jawaban terlalu lama diproses (server sedang sibuk). Silakan kirim ulang pertanyaan Anda.',
+        });
+      }
+      if (/503|UNAVAILABLE|high demand|overloaded/i.test(msg)) {
+        return res.status(503).json({
+          error: 'Server AI sedang sibuk sesaat. Silakan coba kirim ulang beberapa detik lagi.',
+        });
+      }
       if (/403|PERMISSION_DENIED|API_KEY_INVALID|API key/i.test(msg)) {
         return res.status(403).json({
           error: 'Kunci API Gemini tidak valid atau belum aktif. Silakan periksa di Settings > Secrets.',
