@@ -491,8 +491,8 @@ export function QnaView({ dept, periode, dsType, lastSyncedAt }: QnaViewProps) {
               onKeyDown={handleKeyDown}
               disabled={loading}
               maxLength={1000}
-              placeholder="Tulis pertanyaan tentang data dashboard..."
-              className="flex-1 bg-transparent resize-none max-h-28 text-[13.5px] sm:text-sm text-[#0F2744] placeholder:text-[#64748B] focus:outline-none leading-relaxed py-1"
+              placeholder="Tulis pertanyaan..."
+              className="flex-1 bg-transparent resize-none min-h-[34px] sm:min-h-0 max-h-28 text-[13.5px] sm:text-sm text-[#0F2744] placeholder:text-[#64748B] focus:outline-none leading-relaxed py-1"
             />
             <button
               type="submit"

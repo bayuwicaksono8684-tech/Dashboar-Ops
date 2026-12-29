@@ -327,6 +327,15 @@ interface SheetState {
     nonSmtTotal: number;
     nonSmtReceipts: number;
   } | null;
+  financingBySmt2026: Record<
+    string,
+    {
+      totalAmount: number;
+      totalTransactions: number;
+      bySmt: Array<{ nik: string; name: string; amount: number; count: number }>;
+      nonSmt: Array<{ name: string; amount: number; count: number }>;
+    }
+  >;
   weeklyDailyExact: Array<{
     date: string;
     day: number;
@@ -363,6 +372,7 @@ const state: SheetState = {
   weeklyStore: null,
   paymentTypeByMonth: {},
   cashPointLatest: null,
+  financingBySmt2026: {},
   weeklyDailyExact: [],
   lastSyncedAt: '',
   isSyncing: false,
@@ -3714,6 +3724,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
           state.weeklyStore = cached.weeklyStore || null;
           state.paymentTypeByMonth = cached.paymentTypeByMonth || {};
           state.cashPointLatest = cached.cashPointLatest || null;
+          state.financingBySmt2026 = cached.financingBySmt2026 || {};
           state.weeklyDailyExact = Array.isArray(cached.weeklyDailyExact)
             ? cached.weeklyDailyExact
             : [];
@@ -4487,6 +4498,92 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
       }
     }
 
+    // Build 2026 Financing per SMT (DANA KINI, INDODANA, KREDIVO, dll.) joined with DETAIL SALES + WEEKLY
+    const parsedFinancingBySmt2026: SheetState['financingBySmt2026'] = {};
+    if (paymentTypeRows.length > 1) {
+      const recToKarAll = new Map<string, Map<string, number>>();
+      const addKarAll = (rec: string, kar: string, amt: number) => {
+        if (!rec || !kar) return;
+        let km = recToKarAll.get(rec);
+        if (!km) {
+          km = new Map();
+          recToKarAll.set(rec, km);
+        }
+        km.set(kar, (km.get(kar) || 0) + Math.abs(amt || 1));
+      };
+      for (let i = 1; i < detailSalesRows.length; i++) {
+        const r = detailSalesRows[i];
+        if (!r || r.length < 8) continue;
+        addKarAll((r[7] || '').trim(), (r[2] || '').trim(), parsePaymentTypeAmount(r[5]));
+      }
+      recToKarWeekly.forEach((km, rec) => {
+        km.forEach((amt, kar) => addKarAll(rec, kar, amt));
+      });
+
+      const smtNameMap = new Map(parsedSmtTargets.map((s) => [String(s.nik).trim(), s.name]));
+      const finAcc = new Map<
+        string,
+        {
+          totalAmount: number;
+          totalTransactions: number;
+          smt: Map<string, { nik: string; name: string; amount: number; count: number }>;
+          nonSmt: Map<string, { name: string; amount: number; count: number }>;
+        }
+      >();
+      for (let i = 1; i < paymentTypeRows.length; i++) {
+        const row = paymentTypeRows[i];
+        if (!row || row.length < 7) continue;
+        const payByUpper = (row[4] || '').trim().toUpperCase();
+        const provider = FINANCING_PROVIDERS.find((p) =>
+          p.matchers.some((m) => payByUpper.includes(m))
+        );
+        if (!provider) continue;
+        const dateRaw = (row[1] || '').trim();
+        const receipt = (row[2] || '').trim();
+        const { year } = parseSaleDateAndMonth(dateRaw, receipt);
+        if (year !== 2026) continue;
+        const amt = parsePaymentTypeAmount(row[6]);
+        let bucket = finAcc.get(provider.code);
+        if (!bucket) {
+          bucket = { totalAmount: 0, totalTransactions: 0, smt: new Map(), nonSmt: new Map() };
+          finAcc.set(provider.code, bucket);
+        }
+        bucket.totalAmount += amt;
+        bucket.totalTransactions += 1;
+
+        const km = recToKarAll.get(receipt);
+        let chosen = (row[3] || '').trim() || '(Kasir)';
+        if (km && km.size > 0) {
+          chosen = Array.from(km.entries()).sort((a, b) => b[1] - a[1])[0][0];
+        }
+        const nik = chosen.split(' - ')[0].trim();
+        if (smtNameMap.has(nik)) {
+          const cur = bucket.smt.get(nik) || { nik, name: smtNameMap.get(nik)!, amount: 0, count: 0 };
+          cur.amount += amt;
+          cur.count += 1;
+          bucket.smt.set(nik, cur);
+        } else {
+          const cleanName = chosen.includes(' - ') ? chosen.split(' - ').slice(1).join(' - ').trim() : chosen;
+          const cur = bucket.nonSmt.get(cleanName) || { name: cleanName, amount: 0, count: 0 };
+          cur.amount += amt;
+          cur.count += 1;
+          bucket.nonSmt.set(cleanName, cur);
+        }
+      }
+      finAcc.forEach((b, code) => {
+        parsedFinancingBySmt2026[code] = {
+          totalAmount: Math.round(b.totalAmount),
+          totalTransactions: b.totalTransactions,
+          bySmt: Array.from(b.smt.values())
+            .map((x) => ({ ...x, amount: Math.round(x.amount) }))
+            .sort((a, b2) => b2.amount - a.amount),
+          nonSmt: Array.from(b.nonSmt.values())
+            .map((x) => ({ ...x, amount: Math.round(x.amount) }))
+            .sort((a, b2) => b2.amount - a.amount),
+        };
+      });
+    }
+
     state.weeklySmt = parsedWeeklySmt;
     state.weeklyStore = parsedWeeklyStore;
     if (Object.keys(serializedPayByMonth).length > 0) {
@@ -4494,6 +4591,9 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
     }
     if (parsedCashPointLatest) {
       state.cashPointLatest = parsedCashPointLatest;
+    }
+    if (Object.keys(parsedFinancingBySmt2026).length > 0) {
+      state.financingBySmt2026 = parsedFinancingBySmt2026;
     }
     if (parsedWeeklyDailyExact.length > 0) {
       state.weeklyDailyExact = parsedWeeklyDailyExact;
@@ -4526,6 +4626,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
           weeklyStore: state.weeklyStore,
           paymentTypeByMonth: state.paymentTypeByMonth,
           cashPointLatest: state.cashPointLatest,
+          financingBySmt2026: state.financingBySmt2026,
           weeklyDailyExact: state.weeklyDailyExact,
           lastSyncedAt: state.lastSyncedAt,
         })
@@ -9189,6 +9290,23 @@ export function registerApiRoutes() {
         `  Non-SMT / Kasir (${fmtRp(cp.nonSmtTotal)} / ${cp.nonSmtReceipts} struk): ${cp.nonSmt.map((n) => `${n.name} ${fmtRp(n.amount)} (${n.receipts})`).join(', ')}`
       );
     }
+    const finSmtKeys = Object.keys(state.financingBySmt2026 || {});
+    if (finSmtKeys.length > 0) {
+      lines.push(`\n=== FINANCING PER SMT YTD 2026 (DARI PAYMENT TYPE + DETAIL SALES + WEEKLY) ===`);
+      for (const code of finSmtKeys) {
+        const fb = state.financingBySmt2026[code];
+        const label = FINANCING_PROVIDERS.find((p) => p.code === code)?.name || code;
+        lines.push(`${label} 2026: Total=${fmtRp(fb.totalAmount)} (${fb.totalTransactions} trx)`);
+        fb.bySmt.slice(0, 18).forEach((s, idx) => {
+          lines.push(`  ${idx + 1}. ${s.name}: ${fmtRp(s.amount)} (${s.count} trx)`);
+        });
+        if (fb.nonSmt.length > 0) {
+          lines.push(
+            `  Non-SMT: ${fb.nonSmt.map((n) => `${n.name} ${fmtRp(n.amount)} (${n.count} trx)`).join(', ')}`
+          );
+        }
+      }
+    }
 
     // 10. Active filter CMH & Top Products
     lines.push(`\n=== CMH & TOP PRODUK (PERIODE AKTIF: ${storePayload.topProducts.monthLabel}) ===`);
@@ -9295,14 +9413,13 @@ export function registerApiRoutes() {
         .filter(Boolean)
         .join('\n');
 
-      const timeoutMs = 45_000;
+      const timeoutMs = 30_000;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const interaction = await Promise.race([
         qnaAi.interactions.create({
-          model: 'gemini-helium',
+          model: 'gemini-3.5-flash-lite',
           input: promptInput,
           system_instruction: systemInstruction,
-          generation_config: { thinking_level: 'low' },
           store: false,
         }),
         new Promise<never>((_, reject) => {

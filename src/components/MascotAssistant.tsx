@@ -1,14 +1,16 @@
+import { createPortal } from 'react-dom';
+
 interface MascotAssistantProps {
   visible: boolean;
   onOpenQna: () => void;
 }
 
 export function MascotAssistant({ visible, onOpenQna }: MascotAssistantProps) {
-  if (!visible) return null;
+  if (!visible || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed bottom-2.5 right-6 sm:bottom-4 sm:right-14 z-40 pointer-events-none select-none"
+      className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+12px)] right-6 sm:bottom-5 sm:right-14 z-[999] pointer-events-none select-none"
       aria-live="polite"
     >
       <div className="mascot-patrol-track relative flex flex-col items-end sm:items-center">
@@ -58,11 +60,12 @@ export function MascotAssistant({ visible, onOpenQna }: MascotAssistantProps) {
               src="/assets/mascot-wave.png"
               alt="Asisten QNA Dashboard"
               draggable={false}
-              className="h-[92px] sm:h-[136px] w-auto object-contain drop-shadow-[0_10px_18px_rgba(15,39,68,0.42)]"
+              className="block h-[96px] sm:h-[140px] w-auto aspect-[321/500] object-contain drop-shadow-[0_10px_18px_rgba(15,39,68,0.42)]"
             />
           </div>
         </button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
