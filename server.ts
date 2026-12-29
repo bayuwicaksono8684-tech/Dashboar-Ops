@@ -9105,10 +9105,26 @@ export function registerApiRoutes() {
       }
     }
 
-    // 7. People & SMT (YTD / Active Period)
-    if (storePayload.people?.ytdSmt) {
+    // 7. People & SMT (Active Period + full YTD 2026)
+    const ytdPeoplePayload = computeDashboard({
+      dept: 'ALL',
+      cmh: 'Semua CMH',
+      periode: 'YTD',
+      dsType: 'DS3',
+      topProdRange: 'ytd',
+    });
+    if (ytdPeoplePayload.people?.ytdSmt) {
+      const psYtd = ytdPeoplePayload.people.ytdSmt;
+      lines.push(`\n=== PEOPLE & PERFORMA 18 SMT (YTD 2026: ${psYtd.periodLabel}) ===`);
+      for (const smt of psYtd.items.slice(0, 18)) {
+        lines.push(
+          `  - ${smt.name}: Sales=${fmtRp(smt.achvmnt)}, Target=${fmtRp(smt.target)}, Achv=${fmtPct(smt.achievementPct)}, Qty=${smt.qty}, Struk=${smt.receipts}`
+        );
+      }
+    }
+    if (storePayload.people?.ytdSmt && storePayload.people.ytdSmt.periodLabel !== ytdPeoplePayload.people?.ytdSmt?.periodLabel) {
       const ps = storePayload.people.ytdSmt;
-      lines.push(`\n=== PEOPLE & PERFORMA 18 SMT (PERIODE: ${ps.periodLabel}) ===`);
+      lines.push(`\n=== PEOPLE & PERFORMA 18 SMT (PERIODE AKTIF: ${ps.periodLabel}) ===`);
       for (const smt of ps.items.slice(0, 18)) {
         lines.push(
           `  - ${smt.name}: Sales=${fmtRp(smt.achvmnt)}, Target=${fmtRp(smt.target)}, Achv=${fmtPct(smt.achievementPct)}, Qty=${smt.qty}, Struk=${smt.receipts}`
@@ -9268,7 +9284,7 @@ export function registerApiRoutes() {
         'Gunakan HANYA angka dan fakta dari DATA DASHBOARD LIVE yang diberikan. Jangan mengarang angka yang tidak ada.',
         'Jika pengguna menanyakan angka yang tidak tersedia di snapshot, jelaskan secara singkat apa yang tersedia dan sebutkan keterbatasannya.',
         'Secara default, angka penjualan adalah Nett ex-PPN (tanpa dept X); jika relevan (misalnya saat membandingkan dengan sistem atau ditanya Gross), sebutkan keduanya dengan jelas.',
-        'Format jawaban rapi menggunakan poin singkat atau tabel Markdown sederhana (bila membandingkan banyak item). Hindari kalimat bertele-tele dan jangan pernah gunakan frasa "Motor Pertumbuhan".',
+        'Format jawaban rapi menggunakan poin singkat atau tabel Markdown sederhana (bila membandingkan banyak item). Jangan bungkus kalimat catatan atau label dengan tanda bintang tunggal (*...*); gunakan teks biasa atau **tebal** secukupnya. Hindari kalimat bertele-tele dan jangan pernah gunakan frasa "Motor Pertumbuhan".',
       ].join(' ');
 
       const promptInput = [

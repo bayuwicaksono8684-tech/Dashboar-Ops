@@ -33,9 +33,12 @@ const STARTER_QUESTIONS = [
   'Berapa total Financing & Ruparupa bulan Desember 2026?',
 ];
 
-function renderInlineFormatting(text: string): ReactNode[] {
+function renderInlineFormatting(text: string, depth = 0): ReactNode[] {
+  // Prevent infinite recursion on malformed input
+  if (depth > 3) return [text];
+
   const parts: ReactNode[] = [];
-  const regex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
+  const regex = /(\*\*[^*]+\*\*|`[^`]+`|\*(?!\s)(?:[^*\n]|`[^`\n]+`)+(?<!\s)\*)/g;
   let lastIdx = 0;
   let match: RegExpExecArray | null;
   let k = 0;
@@ -47,7 +50,7 @@ function renderInlineFormatting(text: string): ReactNode[] {
     if (token.startsWith('**') && token.endsWith('**')) {
       parts.push(
         <strong key={k++} className="font-bold text-[#0F2744]">
-          {token.slice(2, -2)}
+          {renderInlineFormatting(token.slice(2, -2), depth + 1)}
         </strong>
       );
     } else if (token.startsWith('`') && token.endsWith('`')) {
@@ -62,7 +65,7 @@ function renderInlineFormatting(text: string): ReactNode[] {
     } else if (token.startsWith('*') && token.endsWith('*')) {
       parts.push(
         <em key={k++} className="italic text-[#475569]">
-          {token.slice(1, -1)}
+          {renderInlineFormatting(token.slice(1, -1), depth + 1)}
         </em>
       );
     }
@@ -71,7 +74,17 @@ function renderInlineFormatting(text: string): ReactNode[] {
   if (lastIdx < text.length) {
     parts.push(text.slice(lastIdx));
   }
-  return parts;
+
+  // Strip any leftover unmatched single asterisks (e.g. unclosed *Catatan: ... at end of paragraph)
+  return parts.map((node, idx) =>
+    typeof node === 'string' && node.includes('*')
+      ? node.replace(/(^|\s)\*([A-Za-z0-9])/g, '$1$2').replace(/([.!?:,)%])\*(?=\s|$)/g, '$1').replace(/\*\*/g, '')
+      : node === undefined
+        ? null
+        : (
+            <span key={`p-${idx}`}>{node}</span>
+          )
+  );
 }
 
 function SafeFormattedAnswer({ text }: { text: string }) {
