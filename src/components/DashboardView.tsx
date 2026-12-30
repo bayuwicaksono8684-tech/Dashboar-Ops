@@ -33,6 +33,7 @@ import { TrenDesemberView } from './TrenDesemberView';
 import { Compare2025vs2026View } from './Compare2025vs2026View';
 import { WeeklyView } from './WeeklyView';
 import { QnaView } from './QnaView';
+import { Final2026View } from './Final2026View';
 import { renderDeadstockSummarySlideJpg } from '../utils/deadstockSlideJpg';
 
 interface DashboardViewProps {
@@ -41,7 +42,7 @@ interface DashboardViewProps {
   dept: string;
   cmh: string;
   periode: string;
-  dashboardSection: 'store' | 'compare_2526' | 'people' | 'smt_dept' | 'weekly' | 'tren' | 'download' | 'qna';
+  dashboardSection: 'store' | 'compare_2526' | 'people' | 'smt_dept' | 'weekly' | 'tren' | 'download' | 'final_2026' | 'qna';
   dsType: 'DS3' | 'DS6' | 'DS12';
   topProdRange: 'ytd' | 'month';
   onChangeDept: (dept: string) => void;
@@ -52,6 +53,7 @@ interface DashboardViewProps {
   onSelectWeekly: () => void;
   onSelectTren: () => void;
   onSelectDownload: () => void;
+  onSelectFinal2026: () => void;
   onSelectQna: () => void;
   onChangeDsType: (dsType: 'DS3' | 'DS6' | 'DS12') => void;
   onChangeTopProdRange: (range: 'ytd' | 'month') => void;
@@ -76,6 +78,7 @@ export function DashboardView({
   onSelectWeekly,
   onSelectTren,
   onSelectDownload,
+  onSelectFinal2026,
   onSelectQna,
   onChangeDsType,
   onChangeTopProdRange,
@@ -416,10 +419,13 @@ export function DashboardView({
         onSelectWeekly={onSelectWeekly}
         onSelectTren={onSelectTren}
         onSelectDownload={onSelectDownload}
+        onSelectFinal2026={onSelectFinal2026}
         onSelectQna={onSelectQna}
       />
 
-      {dashboardSection === 'qna' ? (
+      {dashboardSection === 'final_2026' ? (
+        <Final2026View initialDeptCode={dept} />
+      ) : dashboardSection === 'qna' ? (
         <QnaView
           dept={dept}
           periode={periode}

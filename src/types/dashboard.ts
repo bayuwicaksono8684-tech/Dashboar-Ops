@@ -1224,6 +1224,99 @@ export interface Cluster2025vs2026Payload {
   reviews: string[];
 }
 
+export type ParetoGroup = 'PARETO_70' | 'NON_PARETO_30';
+export type ParetoStatus = 'NAIK' | 'TURUN' | 'STABIL' | 'ZERO_2026';
+
+export interface Pareto2025Vs2026Row {
+  rank2025: number;
+  articleCode: string;
+  articleName: string;
+  deptCode: string;
+  deptName: string;
+  group: ParetoGroup;
+  qty2025: number;
+  net2025: number;
+  share2025Pct: number;
+  cumShare2025Pct: number;
+  qty2026: number;
+  net2026: number;
+  share2026Pct: number;
+  diffNet: number;
+  growthPct: number | null;
+  status: ParetoStatus;
+  isPareto2026: boolean;
+}
+
+export interface ParetoNewStar2026Row {
+  rank2026: number;
+  articleCode: string;
+  articleName: string;
+  deptCode: string;
+  deptName: string;
+  qty2025: number;
+  net2025: number;
+  qty2026: number;
+  net2026: number;
+  share2026Pct: number;
+  cumShare2026Pct: number;
+  diffNet: number;
+  prevGroup: 'NON_PARETO_30' | 'BARU_2026';
+}
+
+export interface Pareto2025Vs2026DeptRow {
+  deptCode: string;
+  deptName: string;
+  paretoSkuCount: number;
+  nonParetoSkuCount: number;
+  paretoNet2025: number;
+  paretoNet2026: number;
+  paretoGrowthPct: number;
+  zero2026Count: number;
+  naikCount: number;
+  turunCount: number;
+  totalNet2025: number;
+  totalNet2026: number;
+  totalGrowthPct: number;
+}
+
+export interface Final2026ParetoPayload {
+  hasData: boolean;
+  period2025Label: string;
+  period2026Label: string;
+  totalNet2025: number;
+  totalNet2026: number;
+  totalGrowthPct: number;
+  totalSkus2025: number;
+  totalSkus2026: number;
+  paretoSkuCount: number;
+  paretoSkuSharePct: number;
+  paretoNet2025: number;
+  paretoShare2025Pct: number;
+  paretoNet2026: number;
+  paretoShareOf2026Pct: number;
+  paretoGrowthPct: number;
+  nonParetoSkuCount: number;
+  nonParetoNet2025: number;
+  nonParetoShare2025Pct: number;
+  nonParetoNet2026: number;
+  nonParetoShareOf2026Pct: number;
+  nonParetoGrowthPct: number;
+  pareto2026SkuCount: number;
+  statusCounts: {
+    naik: number;
+    turun: number;
+    stabil: number;
+    zero2026: number;
+  };
+  newStars2026Count: number;
+  newStars2026Net: number;
+  byDepartment: Pareto2025Vs2026DeptRow[];
+  rows: Pareto2025Vs2026Row[];
+  newStars2026: ParetoNewStar2026Row[];
+  lastSyncedAt: string;
+}
+
+
 
 
 
