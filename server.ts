@@ -58,6 +58,7 @@ const GIDS = {
   PAYMENT_TYPE: '878390261',
   TREN_DESEMBER: '1080937260',
   MIGRASI_LUASAN: '1844718967',
+  FINAL_2026: '1519108250',
 };
 
 const FINANCING_PROVIDERS: Array<{ code: string; name: string; matchers: string[] }> = [
@@ -3739,7 +3740,9 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
         }
         if (!state.final2026Pareto && fs.existsSync(FINAL_2026_CACHE_FILE)) {
           const f26 = JSON.parse(fs.readFileSync(FINAL_2026_CACHE_FILE, 'utf-8'));
-          if (f26 && f26.hasData) state.final2026Pareto = f26;
+          if (f26 && f26.hasData && f26.sourceSheet === 'FINAL 2026') {
+            state.final2026Pareto = f26;
+          }
         }
       } catch {
         // ignore bad cache
@@ -3758,6 +3761,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
       sales2025Rows,
       migrasiLuasanRows,
       weeklyRows,
+      final2026Rows,
     ] = await Promise.all([
       fetchGvizJson(GIDS.TARGET),
       fetchCsvTab(GIDS.TARGET),
@@ -3779,6 +3783,10 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
       }),
       fetchCsvBySheetName('WEEKLY').catch((err) => {
         console.warn('[Sheets Sync] WEEKLY fetch skipped:', err instanceof Error ? err.message : err);
+        return [] as string[][];
+      }),
+      fetchCsvTab(GIDS.FINAL_2026).catch((err) => {
+        console.warn('[Sheets Sync] FINAL 2026 fetch skipped:', err instanceof Error ? err.message : err);
         return [] as string[][];
       }),
     ]);
@@ -4611,322 +4619,402 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
     }
     state.lastSyncedAt = new Date().toISOString();
 
-    // Build Final 2026 Pareto 70/30 (Full-year 2025 vs 2026, Nett ex-PPN, excl. Dept X)
-    const map2025 = new Map<string, { name: string; dept: string; qty: number; net: number }>();
-    const map2026 = new Map<string, { name: string; dept: string; qty: number; net: number }>();
-    let saw2025 = false;
-
-    const addSku = (
-      targetMap: Map<string, { name: string; dept: string; qty: number; net: number }>,
-      rawCode: string,
-      rawName: string,
-      rawDept: string,
-      qty: number,
-      net: number
-    ) => {
-      const code = (rawCode || '').trim().toUpperCase();
-      const dept = normalizeDeptCode2026(rawDept || '');
-      if (!code || dept === 'X' || code.startsWith('X')) return;
-      const cur = targetMap.get(code) || {
-        name: (rawName || '').trim(),
-        dept,
-        qty: 0,
-        net: 0,
+    // Build Final 2026 Pareto 70/30 directly from official sheet FINAL 2026 (gid=1519108250)
+    // Using CSV (not gviz) so X-prefixed SKUs and formatted numbers are never dropped or corrupted.
+    if (final2026Rows.length > 0) {
+      const parseFinal2025Net = (raw: string): { value: number; normalized: boolean } => {
+        const s = String(raw || '').trim().replace(/Rp/gi, '').replace(/\s+/g, '');
+        if (!s) return { value: 0, normalized: false };
+        // Indonesian-locale Sheets stripped trailing zeros when US-formatted values < 1,000,000 were pasted:
+        // e.g. "990,09" -> 990090 (375 rows), "DDD,D" -> DDD.D00 (3 rows), "900" -> 900000 (54 rows).
+        if (/^\d{1,3}$/.test(s)) {
+          return { value: Number(s) * 1000, normalized: true };
+        }
+        if (/^\d{1,3},\d{1,2}$/.test(s)) {
+          const [intPart, decPart] = s.split(',');
+          return { value: Number(intPart + decPart.padEnd(3, '0')), normalized: true };
+        }
+        if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
+          return { value: Number(s.replace(/\./g, '')) || 0, normalized: false };
+        }
+        return { value: Number(s.replace(/,/g, '')) || 0, normalized: false };
       };
-      cur.qty += qty;
-      cur.net += net;
-      if (!cur.name && rawName) cur.name = rawName.trim();
-      if (!cur.dept && dept) cur.dept = dept;
-      targetMap.set(code, cur);
-    };
 
-    // Jan–Nov 2025 from 2025 MINUS DES (cols 0..6, already Nett ex-PPN)
-    for (let i = 1; i < sales2025Rows.length; i++) {
-      const r = sales2025Rows[i];
-      if (!r || r.length < 7) continue;
-      if (!/2025/.test(String(r[0] || ''))) continue;
-      saw2025 = true;
-      addSku(
-        map2025,
-        r[3] || '',
-        r[4] || '',
-        r[1] || '',
-        parsePaymentTypeAmount(r[5]),
-        parsePaymentTypeAmount(r[6])
-      );
-    }
+      const parseFinal2026Net = (raw: string): number => {
+        const s = String(raw || '').trim().replace(/Rp/gi, '').replace(/\s+/g, '');
+        if (!s) return 0;
+        if (/^\d{1,3}(,\d{3})+$/.test(s)) return Number(s.replace(/,/g, '')) || 0;
+        return Number(s.replace(/\./g, '').replace(/,/g, '.')) || 0;
+      };
 
-    // Des 2025 from TREN DESEMBER (rows >= 4, cols 0..6, already Nett ex-PPN)
-    for (let i = 4; i < trenDesemberRows.length; i++) {
-      const r = trenDesemberRows[i];
-      if (!r || r.length < 7) continue;
-      if (!/2025/.test(String(r[0] || ''))) continue;
-      saw2025 = true;
-      addSku(
-        map2025,
-        r[3] || '',
-        r[4] || '',
-        r[1] || '',
-        parsePaymentTypeAmount(r[5]),
-        parsePaymentTypeAmount(r[6])
-      );
-    }
+      const parseFinalQty = (raw: string): number => {
+        const s = String(raw || '').trim();
+        if (!s) return 0;
+        return Number(s.replace(/[.,\s]/g, '')) || 0;
+      };
 
-    // Jan–Nov 2026 from DETAIL SALES (Gross / 1.11 -> Nett ex-PPN)
-    for (const s of parsedSales) {
-      if (s.year !== 2026 || s.month >= 12) continue;
-      addSku(map2026, s.articleCode, s.articleName, s.dept, s.quantity, s.amount / 1.11);
-    }
+      const parsePctCell = (raw: string): number => {
+        const s = String(raw || '').trim().replace('%', '').replace(/\s+/g, '');
+        if (!s) return 0;
+        return Number(s.replace(/\./g, '').replace(',', '.')) || 0;
+      };
 
-    // Des 2026 live from WEEKLY (already Nett ex-PPN, excl. X)
-    const weeklyDesSource =
-      state.weeklyArticleSales.length > 0 ? state.weeklyArticleSales : parsedWeeklyArticleSales;
-    let des2026RowsUsed = 0;
-    for (const s of weeklyDesSource) {
-      if (s.year !== 2026 || s.month !== 12) continue;
-      des2026RowsUsed++;
-      addSku(map2026, s.articleCode, s.articleName, s.dept, s.quantity, s.amount);
-    }
+      // Lookup SKU -> normalized department code from all synced operational sheets
+      const skuDeptMap = new Map<string, string>();
+      const registerSkuDept = (rawCode: string, rawDept: string) => {
+        const code = (rawCode || '').trim().toUpperCase();
+        const dept = normalizeDeptCode2026(rawDept || '');
+        if (!code || !dept) return;
+        if (!skuDeptMap.has(code) || (skuDeptMap.get(code) === 'X' && dept !== 'X')) {
+          skuDeptMap.set(code, dept);
+        }
+      };
 
-    if (saw2025 && map2025.size > 0) {
-      const deptNameMap = new Map<string, string>(
-        Object.entries(DEPT_NAMES)
-      );
-      for (const t of parsedTargets) {
-        if (t.deptCode && t.deptName) deptNameMap.set(t.deptCode, t.deptName);
+      for (let i = 1; i < sales2025Rows.length; i++) {
+        const r = sales2025Rows[i];
+        if (!r || r.length < 4) continue;
+        registerSkuDept(r[3] || '', r[1] || '');
+      }
+      for (let i = 4; i < trenDesemberRows.length; i++) {
+        const r = trenDesemberRows[i];
+        if (!r || r.length < 4) continue;
+        registerSkuDept(r[3] || '', r[1] || '');
+      }
+      for (const s of parsedSales) {
+        registerSkuDept(s.articleCode, s.dept);
+      }
+      const weeklyDesSource =
+        state.weeklyArticleSales.length > 0 ? state.weeklyArticleSales : parsedWeeklyArticleSales;
+      for (const s of weeklyDesSource) {
+        registerSkuDept(s.articleCode, s.dept);
+      }
+      for (const d of parsedDeadstock) {
+        registerSkuDept(d.article, d.deptCode || d.department);
       }
 
-      const valid2025 = Array.from(map2025.entries())
-        .filter(([, v]) => v.net > 0)
-        .sort((a, b) => b[1].net - a[1].net);
-      const valid2026 = Array.from(map2026.entries())
-        .filter(([, v]) => v.net > 0)
-        .sort((a, b) => b[1].net - a[1].net);
+      // Dynamically locate the header row where both column A and G contain "SKU"
+      let headerIdx = final2026Rows.findIndex(
+        (r) =>
+          (r?.[0] || '').trim().toUpperCase() === 'SKU' &&
+          (r?.[6] || '').trim().toUpperCase() === 'SKU'
+      );
+      if (headerIdx < 0) headerIdx = 2;
 
-      const totalNet2025 = valid2025.reduce((acc, [, v]) => acc + v.net, 0);
-      const totalNet2026 = valid2026.reduce((acc, [, v]) => acc + v.net, 0);
+      const map2025 = new Map<string, { name: string; dept: string; qty: number; net: number }>();
+      const map2026 = new Map<string, { name: string; dept: string; qty: number; net: number }>();
+      let rawRows2025 = 0;
+      let rawRows2026 = 0;
+      let normalizedRows2025 = 0;
+      let xSkus2025Count = 0;
+      let xSkus2025Net = 0;
+      let sheetTotal2025Implied = 0;
+      let sheetTotal2026Implied = 0;
 
-      // Compute 2026 Pareto 70% membership set
-      const pareto2026Set = new Set<string>();
-      const rank2026Map = new Map<string, { rank: number; cumPct: number }>();
-      let cum26 = 0;
-      valid2026.forEach(([code, v], idx) => {
-        const prevRatio = totalNet2026 > 0 ? cum26 / totalNet2026 : 1;
-        cum26 += v.net;
-        rank2026Map.set(code, {
-          rank: idx + 1,
-          cumPct: totalNet2026 > 0 ? (cum26 / totalNet2026) * 100 : 0,
-        });
-        if (prevRatio < 0.7) {
-          pareto2026Set.add(code);
-        }
-      });
+      for (let i = headerIdx + 1; i < final2026Rows.length; i++) {
+        const r = final2026Rows[i];
+        if (!r) continue;
 
-      const pareto2025Set = new Set<string>();
-      const rows: Pareto2025Vs2026Row[] = [];
-      let cum25 = 0;
-      let paretoSkuCount = 0;
-      let paretoNet2025 = 0;
-      let paretoNet2026 = 0;
-      let nonParetoSkuCount = 0;
-      let nonParetoNet2025 = 0;
-      let nonParetoNet2026 = 0;
-      const statusCounts = { naik: 0, turun: 0, stabil: 0, zero2026: 0 };
-
-      const deptAgg = new Map<
-        string,
-        {
-          deptName: string;
-          paretoSkuCount: number;
-          nonParetoSkuCount: number;
-          paretoNet2025: number;
-          paretoNet2026: number;
-          zero2026Count: number;
-          naikCount: number;
-          turunCount: number;
-          totalNet2025: number;
-          totalNet2026: number;
-        }
-      >();
-
-      const getDeptAgg = (code: string) => {
-        let d = deptAgg.get(code);
-        if (!d) {
-          d = {
-            deptName: deptNameMap.get(code) || code,
-            paretoSkuCount: 0,
-            nonParetoSkuCount: 0,
-            paretoNet2025: 0,
-            paretoNet2026: 0,
-            zero2026Count: 0,
-            naikCount: 0,
-            turunCount: 0,
-            totalNet2025: 0,
-            totalNet2026: 0,
-          };
-          deptAgg.set(code, d);
-        }
-        return d;
-      };
-
-      valid2025.forEach(([code, v25], idx) => {
-        const prevRatio = totalNet2025 > 0 ? cum25 / totalNet2025 : 1;
-        const isPareto70 = prevRatio < 0.7;
-        cum25 += v25.net;
-        if (isPareto70) pareto2025Set.add(code);
-
-        const v26 = map2026.get(code);
-        const net26 = v26 && v26.net > 0 ? v26.net : 0;
-        const qty26 = v26 && v26.qty > 0 ? v26.qty : 0;
-        const diffNet = net26 - v25.net;
-        const growthPct = net26 <= 0 ? -100 : (diffNet / v25.net) * 100;
-        const status: Pareto2025Vs2026Row['status'] =
-          net26 <= 0 ? 'ZERO_2026' : growthPct >= 2 ? 'NAIK' : growthPct <= -2 ? 'TURUN' : 'STABIL';
-
-        const deptCode = v25.dept || v26?.dept || 'AL';
-        const deptName = deptNameMap.get(deptCode) || deptCode;
-        const dAgg = getDeptAgg(deptCode);
-        dAgg.totalNet2025 += v25.net;
-        dAgg.totalNet2026 += net26;
-
-        if (isPareto70) {
-          paretoSkuCount++;
-          paretoNet2025 += v25.net;
-          paretoNet2026 += net26;
-          dAgg.paretoSkuCount++;
-          dAgg.paretoNet2025 += v25.net;
-          dAgg.paretoNet2026 += net26;
-          if (status === 'NAIK') {
-            statusCounts.naik++;
-            dAgg.naikCount++;
-          } else if (status === 'TURUN') {
-            statusCounts.turun++;
-            dAgg.turunCount++;
-          } else if (status === 'ZERO_2026') {
-            statusCounts.zero2026++;
-            dAgg.zero2026Count++;
-          } else {
-            statusCounts.stabil++;
+        const code25 = (r[0] || '').trim().toUpperCase();
+        if (code25) {
+          rawRows2025++;
+          const desc25 = (r[1] || '').trim();
+          const qty25 = parseFinalQty(r[2] || '');
+          const { value: net25, normalized } = parseFinal2025Net(r[3] || '');
+          if (normalized) normalizedRows2025++;
+          if (net25 > 0) {
+            if (sheetTotal2025Implied === 0) {
+              const p = parsePctCell(r[4] || '');
+              if (p > 0) sheetTotal2025Implied = Math.round(net25 / (p / 100));
+            }
+            const dept25 = skuDeptMap.get(code25) || (code25.startsWith('X') ? 'X' : 'LAIN');
+            const cur = map2025.get(code25) || { name: desc25, dept: dept25, qty: 0, net: 0 };
+            cur.qty += qty25;
+            cur.net += net25;
+            if (!cur.name && desc25) cur.name = desc25;
+            map2025.set(code25, cur);
           }
-        } else {
-          nonParetoSkuCount++;
-          nonParetoNet2025 += v25.net;
-          nonParetoNet2026 += net26;
-          dAgg.nonParetoSkuCount++;
         }
 
-        rows.push({
-          rank2025: idx + 1,
-          articleCode: code,
-          articleName: v25.name || v26?.name || code,
-          deptCode,
-          deptName,
-          group: isPareto70 ? 'PARETO_70' : 'NON_PARETO_30',
-          qty2025: Math.round(v25.qty),
-          net2025: Math.round(v25.net),
-          share2025Pct: totalNet2025 > 0 ? (v25.net / totalNet2025) * 100 : 0,
-          cumShare2025Pct: totalNet2025 > 0 ? (cum25 / totalNet2025) * 100 : 0,
-          qty2026: Math.round(qty26),
-          net2026: Math.round(net26),
-          share2026Pct: totalNet2026 > 0 ? (net26 / totalNet2026) * 100 : 0,
-          diffNet: Math.round(diffNet),
-          growthPct: Number.isFinite(growthPct) ? growthPct : null,
-          status,
-          isPareto2026: pareto2026Set.has(code),
-        });
-      });
-
-      // Include 2026-only SKUs in department totalNet2026 and build New Stars 2026
-      const newStars2026: ParetoNewStar2026Row[] = [];
-      let newStars2026Net = 0;
-      for (const [code, v26] of valid2026) {
-        if (!map2025.has(code)) {
-          getDeptAgg(v26.dept || 'AL').totalNet2026 += v26.net;
-        }
-        if (pareto2026Set.has(code) && !pareto2025Set.has(code)) {
-          const v25 = map2025.get(code);
-          const net25 = v25 && v25.net > 0 ? v25.net : 0;
-          const r26 = rank2026Map.get(code);
-          const deptCode = v26.dept || v25?.dept || 'AL';
-          newStars2026Net += v26.net;
-          newStars2026.push({
-            rank2026: r26?.rank || 0,
-            articleCode: code,
-            articleName: v26.name || v25?.name || code,
-            deptCode,
-            deptName: deptNameMap.get(deptCode) || deptCode,
-            qty2025: Math.round(v25?.qty || 0),
-            net2025: Math.round(net25),
-            qty2026: Math.round(v26.qty),
-            net2026: Math.round(v26.net),
-            share2026Pct: totalNet2026 > 0 ? (v26.net / totalNet2026) * 100 : 0,
-            cumShare2026Pct: r26?.cumPct || 0,
-            diffNet: Math.round(v26.net - net25),
-            prevGroup: net25 > 0 ? 'NON_PARETO_30' : 'BARU_2026',
-          });
+        const code26 = (r[6] || '').trim().toUpperCase();
+        if (code26) {
+          rawRows2026++;
+          const desc26 = (r[7] || '').trim();
+          const qty26 = parseFinalQty(r[8] || '');
+          const net26 = parseFinal2026Net(r[9] || '');
+          if (net26 > 0) {
+            if (sheetTotal2026Implied === 0) {
+              const p = parsePctCell(r[10] || '');
+              if (p > 0) sheetTotal2026Implied = Math.round(net26 / (p / 100));
+            }
+            const dept26 = skuDeptMap.get(code26) || (code26.startsWith('X') ? 'X' : 'LAIN');
+            const cur = map2026.get(code26) || { name: desc26, dept: dept26, qty: 0, net: 0 };
+            cur.qty += qty26;
+            cur.net += net26;
+            if (!cur.name && desc26) cur.name = desc26;
+            map2026.set(code26, cur);
+          }
         }
       }
-      newStars2026.sort((a, b) => b.net2026 - a.net2026);
 
-      const byDepartment: Pareto2025Vs2026DeptRow[] = Array.from(deptAgg.entries())
-        .map(([deptCode, d]) => ({
-          deptCode,
-          deptName: d.deptName,
-          paretoSkuCount: d.paretoSkuCount,
-          nonParetoSkuCount: d.nonParetoSkuCount,
-          paretoNet2025: Math.round(d.paretoNet2025),
-          paretoNet2026: Math.round(d.paretoNet2026),
+      if (map2025.size > 0) {
+        const deptNameMap = new Map<string, string>(Object.entries(DEPT_NAMES));
+        for (const t of parsedTargets) {
+          if (t.deptCode && t.deptName) deptNameMap.set(t.deptCode, t.deptName);
+        }
+        deptNameMap.set('X', 'Kode X / Discontinued');
+        deptNameMap.set('LAIN', 'Lainnya');
+
+        const valid2025 = Array.from(map2025.entries())
+          .filter(([, v]) => v.net > 0)
+          .sort((a, b) => b[1].net - a[1].net);
+        const valid2026 = Array.from(map2026.entries())
+          .filter(([, v]) => v.net > 0)
+          .sort((a, b) => b[1].net - a[1].net);
+
+        for (const [code, v] of valid2025) {
+          if (code.startsWith('X')) {
+            xSkus2025Count++;
+            xSkus2025Net += v.net;
+          }
+        }
+        let xSkus2026Count = 0;
+        let xSkus2026Net = 0;
+        for (const [code, v] of valid2026) {
+          if (code.startsWith('X')) {
+            xSkus2026Count++;
+            xSkus2026Net += v.net;
+          }
+        }
+
+        const totalNet2025 = valid2025.reduce((acc, [, v]) => acc + v.net, 0);
+        const totalNet2026 = valid2026.reduce((acc, [, v]) => acc + v.net, 0);
+
+        const pareto2026Set = new Set<string>();
+        const rank2026Map = new Map<string, { rank: number; cumPct: number }>();
+        let cum26 = 0;
+        valid2026.forEach(([code, v], idx) => {
+          const prevRatio = totalNet2026 > 0 ? cum26 / totalNet2026 : 1;
+          cum26 += v.net;
+          rank2026Map.set(code, {
+            rank: idx + 1,
+            cumPct: totalNet2026 > 0 ? (cum26 / totalNet2026) * 100 : 0,
+          });
+          if (prevRatio < 0.7) {
+            pareto2026Set.add(code);
+          }
+        });
+
+        const pareto2025Set = new Set<string>();
+        const rows: Pareto2025Vs2026Row[] = [];
+        let cum25 = 0;
+        let paretoSkuCount = 0;
+        let paretoNet2025 = 0;
+        let paretoNet2026 = 0;
+        let nonParetoSkuCount = 0;
+        let nonParetoNet2025 = 0;
+        let nonParetoNet2026 = 0;
+        const statusCounts = { naik: 0, turun: 0, stabil: 0, zero2026: 0 };
+
+        const deptAgg = new Map<
+          string,
+          {
+            deptName: string;
+            paretoSkuCount: number;
+            nonParetoSkuCount: number;
+            paretoNet2025: number;
+            paretoNet2026: number;
+            zero2026Count: number;
+            naikCount: number;
+            turunCount: number;
+            totalNet2025: number;
+            totalNet2026: number;
+          }
+        >();
+
+        const getDeptAgg = (code: string) => {
+          let d = deptAgg.get(code);
+          if (!d) {
+            d = {
+              deptName: deptNameMap.get(code) || code,
+              paretoSkuCount: 0,
+              nonParetoSkuCount: 0,
+              paretoNet2025: 0,
+              paretoNet2026: 0,
+              zero2026Count: 0,
+              naikCount: 0,
+              turunCount: 0,
+              totalNet2025: 0,
+              totalNet2026: 0,
+            };
+            deptAgg.set(code, d);
+          }
+          return d;
+        };
+
+        valid2025.forEach(([code, v25], idx) => {
+          const prevRatio = totalNet2025 > 0 ? cum25 / totalNet2025 : 1;
+          const isPareto70 = prevRatio < 0.7;
+          cum25 += v25.net;
+          if (isPareto70) pareto2025Set.add(code);
+
+          const v26 = map2026.get(code);
+          const net26 = v26 && v26.net > 0 ? v26.net : 0;
+          const qty26 = v26 && v26.qty > 0 ? v26.qty : 0;
+          const diffNet = net26 - v25.net;
+          const growthPct = net26 <= 0 ? -100 : (diffNet / v25.net) * 100;
+          const status: Pareto2025Vs2026Row['status'] =
+            net26 <= 0 ? 'ZERO_2026' : growthPct >= 2 ? 'NAIK' : growthPct <= -2 ? 'TURUN' : 'STABIL';
+
+          const deptCode = v25.dept || v26?.dept || (code.startsWith('X') ? 'X' : 'LAIN');
+          const deptName = deptNameMap.get(deptCode) || deptCode;
+          const dAgg = getDeptAgg(deptCode);
+          dAgg.totalNet2025 += v25.net;
+          dAgg.totalNet2026 += net26;
+
+          if (isPareto70) {
+            paretoSkuCount++;
+            paretoNet2025 += v25.net;
+            paretoNet2026 += net26;
+            dAgg.paretoSkuCount++;
+            dAgg.paretoNet2025 += v25.net;
+            dAgg.paretoNet2026 += net26;
+            if (status === 'NAIK') {
+              statusCounts.naik++;
+              dAgg.naikCount++;
+            } else if (status === 'TURUN') {
+              statusCounts.turun++;
+              dAgg.turunCount++;
+            } else if (status === 'ZERO_2026') {
+              statusCounts.zero2026++;
+              dAgg.zero2026Count++;
+            } else {
+              statusCounts.stabil++;
+            }
+          } else {
+            nonParetoSkuCount++;
+            nonParetoNet2025 += v25.net;
+            nonParetoNet2026 += net26;
+            dAgg.nonParetoSkuCount++;
+          }
+
+          rows.push({
+            rank2025: idx + 1,
+            articleCode: code,
+            articleName: v25.name || v26?.name || code,
+            deptCode,
+            deptName,
+            group: isPareto70 ? 'PARETO_70' : 'NON_PARETO_30',
+            qty2025: Math.round(v25.qty),
+            net2025: Math.round(v25.net),
+            share2025Pct: totalNet2025 > 0 ? (v25.net / totalNet2025) * 100 : 0,
+            cumShare2025Pct: totalNet2025 > 0 ? (cum25 / totalNet2025) * 100 : 0,
+            qty2026: Math.round(qty26),
+            net2026: Math.round(net26),
+            share2026Pct: totalNet2026 > 0 ? (net26 / totalNet2026) * 100 : 0,
+            diffNet: Math.round(diffNet),
+            growthPct: Number.isFinite(growthPct) ? growthPct : null,
+            status,
+            isPareto2026: pareto2026Set.has(code),
+          });
+        });
+
+        const newStars2026: ParetoNewStar2026Row[] = [];
+        let newStars2026Net = 0;
+        for (const [code, v26] of valid2026) {
+          if (!map2025.has(code)) {
+            getDeptAgg(v26.dept || (code.startsWith('X') ? 'X' : 'LAIN')).totalNet2026 += v26.net;
+          }
+          if (pareto2026Set.has(code) && !pareto2025Set.has(code)) {
+            const v25 = map2025.get(code);
+            const net25 = v25 && v25.net > 0 ? v25.net : 0;
+            const r26 = rank2026Map.get(code);
+            const deptCode = v26.dept || v25?.dept || (code.startsWith('X') ? 'X' : 'LAIN');
+            newStars2026Net += v26.net;
+            newStars2026.push({
+              rank2026: r26?.rank || 0,
+              articleCode: code,
+              articleName: v26.name || v25?.name || code,
+              deptCode,
+              deptName: deptNameMap.get(deptCode) || deptCode,
+              qty2025: Math.round(v25?.qty || 0),
+              net2025: Math.round(net25),
+              qty2026: Math.round(v26.qty),
+              net2026: Math.round(v26.net),
+              share2026Pct: totalNet2026 > 0 ? (v26.net / totalNet2026) * 100 : 0,
+              cumShare2026Pct: r26?.cumPct || 0,
+              diffNet: Math.round(v26.net - net25),
+              prevGroup: net25 > 0 ? 'NON_PARETO_30' : 'BARU_2026',
+            });
+          }
+        }
+        newStars2026.sort((a, b) => b.net2026 - a.net2026);
+
+        const byDepartment: Pareto2025Vs2026DeptRow[] = Array.from(deptAgg.entries())
+          .map(([deptCode, d]) => ({
+            deptCode,
+            deptName: d.deptName,
+            paretoSkuCount: d.paretoSkuCount,
+            nonParetoSkuCount: d.nonParetoSkuCount,
+            paretoNet2025: Math.round(d.paretoNet2025),
+            paretoNet2026: Math.round(d.paretoNet2026),
+            paretoGrowthPct:
+              d.paretoNet2025 > 0 ? ((d.paretoNet2026 - d.paretoNet2025) / d.paretoNet2025) * 100 : 0,
+            zero2026Count: d.zero2026Count,
+            naikCount: d.naikCount,
+            turunCount: d.turunCount,
+            totalNet2025: Math.round(d.totalNet2025),
+            totalNet2026: Math.round(d.totalNet2026),
+            totalGrowthPct:
+              d.totalNet2025 > 0 ? ((d.totalNet2026 - d.totalNet2025) / d.totalNet2025) * 100 : 0,
+          }))
+          .filter((d) => d.paretoSkuCount > 0 || d.totalNet2025 > 0 || d.totalNet2026 > 0)
+          .sort((a, b) => b.paretoNet2025 - a.paretoNet2025);
+
+        state.final2026Pareto = {
+          hasData: true,
+          sourceSheet: 'FINAL 2026',
+          period2025Label: 'Penjualan 2025',
+          period2026Label: 'Penjualan 2026',
+          totalNet2025: Math.round(totalNet2025),
+          totalNet2026: Math.round(totalNet2026),
+          totalGrowthPct: totalNet2025 > 0 ? ((totalNet2026 - totalNet2025) / totalNet2025) * 100 : 0,
+          totalSkus2025: valid2025.length,
+          totalSkus2026: valid2026.length,
+          paretoSkuCount,
+          paretoSkuSharePct: valid2025.length > 0 ? (paretoSkuCount / valid2025.length) * 100 : 0,
+          paretoNet2025: Math.round(paretoNet2025),
+          paretoShare2025Pct: totalNet2025 > 0 ? (paretoNet2025 / totalNet2025) * 100 : 0,
+          paretoNet2026: Math.round(paretoNet2026),
+          paretoShareOf2026Pct: totalNet2026 > 0 ? (paretoNet2026 / totalNet2026) * 100 : 0,
           paretoGrowthPct:
-            d.paretoNet2025 > 0 ? ((d.paretoNet2026 - d.paretoNet2025) / d.paretoNet2025) * 100 : 0,
-          zero2026Count: d.zero2026Count,
-          naikCount: d.naikCount,
-          turunCount: d.turunCount,
-          totalNet2025: Math.round(d.totalNet2025),
-          totalNet2026: Math.round(d.totalNet2026),
-          totalGrowthPct:
-            d.totalNet2025 > 0 ? ((d.totalNet2026 - d.totalNet2025) / d.totalNet2025) * 100 : 0,
-        }))
-        .filter((d) => d.paretoSkuCount > 0 || d.totalNet2025 > 0)
-        .sort((a, b) => b.paretoNet2025 - a.paretoNet2025);
-
-      const period2026Label =
-        des2026RowsUsed > 0 && parsedWeeklyStore?.dateRangeLabel
-          ? `Jan–${parsedWeeklyStore.dateRangeLabel.replace(/^01[–-]/, '')} 2026`
-          : 'Jan–Des 2026';
-
-      state.final2026Pareto = {
-        hasData: true,
-        period2025Label: 'Jan–Des 2025',
-        period2026Label,
-        totalNet2025: Math.round(totalNet2025),
-        totalNet2026: Math.round(totalNet2026),
-        totalGrowthPct: totalNet2025 > 0 ? ((totalNet2026 - totalNet2025) / totalNet2025) * 100 : 0,
-        totalSkus2025: valid2025.length,
-        totalSkus2026: valid2026.length,
-        paretoSkuCount,
-        paretoSkuSharePct: valid2025.length > 0 ? (paretoSkuCount / valid2025.length) * 100 : 0,
-        paretoNet2025: Math.round(paretoNet2025),
-        paretoShare2025Pct: totalNet2025 > 0 ? (paretoNet2025 / totalNet2025) * 100 : 0,
-        paretoNet2026: Math.round(paretoNet2026),
-        paretoShareOf2026Pct: totalNet2026 > 0 ? (paretoNet2026 / totalNet2026) * 100 : 0,
-        paretoGrowthPct:
-          paretoNet2025 > 0 ? ((paretoNet2026 - paretoNet2025) / paretoNet2025) * 100 : 0,
-        nonParetoSkuCount,
-        nonParetoNet2025: Math.round(nonParetoNet2025),
-        nonParetoShare2025Pct: totalNet2025 > 0 ? (nonParetoNet2025 / totalNet2025) * 100 : 0,
-        nonParetoNet2026: Math.round(nonParetoNet2026),
-        nonParetoShareOf2026Pct: totalNet2026 > 0 ? (nonParetoNet2026 / totalNet2026) * 100 : 0,
-        nonParetoGrowthPct:
-          nonParetoNet2025 > 0 ? ((nonParetoNet2026 - nonParetoNet2025) / nonParetoNet2025) * 100 : 0,
-        pareto2026SkuCount: pareto2026Set.size,
-        statusCounts,
-        newStars2026Count: newStars2026.length,
-        newStars2026Net: Math.round(newStars2026Net),
-        byDepartment,
-        rows,
-        newStars2026,
-        lastSyncedAt: state.lastSyncedAt,
-      };
+            paretoNet2025 > 0 ? ((paretoNet2026 - paretoNet2025) / paretoNet2025) * 100 : 0,
+          nonParetoSkuCount,
+          nonParetoNet2025: Math.round(nonParetoNet2025),
+          nonParetoShare2025Pct: totalNet2025 > 0 ? (nonParetoNet2025 / totalNet2025) * 100 : 0,
+          nonParetoNet2026: Math.round(nonParetoNet2026),
+          nonParetoShareOf2026Pct: totalNet2026 > 0 ? (nonParetoNet2026 / totalNet2026) * 100 : 0,
+          nonParetoGrowthPct:
+            nonParetoNet2025 > 0 ? ((nonParetoNet2026 - nonParetoNet2025) / nonParetoNet2025) * 100 : 0,
+          pareto2026SkuCount: pareto2026Set.size,
+          statusCounts,
+          newStars2026Count: newStars2026.length,
+          newStars2026Net: Math.round(newStars2026Net),
+          byDepartment,
+          rows,
+          newStars2026,
+          lastSyncedAt: state.lastSyncedAt,
+          rawRows2025,
+          rawRows2026,
+          mergedDuplicates2026: Math.max(0, rawRows2026 - valid2026.length),
+          normalizedRows2025,
+          xSkus2025Count,
+          xSkus2026Count,
+          xSkus2025Net: Math.round(xSkus2025Net),
+          xSkus2026Net: Math.round(xSkus2026Net),
+          sheetTotal2025Implied: sheetTotal2025Implied || Math.round(totalNet2025),
+          sheetTotal2026Implied: sheetTotal2026Implied || Math.round(totalNet2026),
+        };
+      }
     }
 
     // Save disk cache for instant restarts
@@ -9807,8 +9895,8 @@ export function registerApiRoutes() {
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');
 
-      if (!state.final2026Pareto && !state.isSyncing) {
-        await loadSpreadsheetData();
+      if ((!state.final2026Pareto || state.final2026Pareto.sourceSheet !== 'FINAL 2026') && !state.isSyncing) {
+        await loadSpreadsheetData(true);
       }
       if (!state.final2026Pareto) {
         return res.status(503).json({

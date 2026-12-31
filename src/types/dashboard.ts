@@ -1314,6 +1314,17 @@ export interface Final2026ParetoPayload {
   rows: Pareto2025Vs2026Row[];
   newStars2026: ParetoNewStar2026Row[];
   lastSyncedAt: string;
+  sourceSheet?: string;
+  rawRows2025?: number;
+  rawRows2026?: number;
+  mergedDuplicates2026?: number;
+  normalizedRows2025?: number;
+  xSkus2025Count?: number;
+  xSkus2026Count?: number;
+  xSkus2025Net?: number;
+  xSkus2026Net?: number;
+  sheetTotal2025Implied?: number;
+  sheetTotal2026Implied?: number;
 }
 
 
