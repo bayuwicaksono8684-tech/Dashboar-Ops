@@ -1,6 +1,6 @@
 // Lightweight Service Worker for Dashboard Ops PWA installability
 // Passes /api/* and SSE streams straight to the network so live data stays fresh.
-const CACHE_NAME = 'dashboard-ops-shell-v4';
+const CACHE_NAME = 'dashboard-ops-shell-v5';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

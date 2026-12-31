@@ -424,7 +424,10 @@ export function DashboardView({
       />
 
       {dashboardSection === 'final_2026' ? (
-        <Final2026View initialDeptCode={dept} />
+        <Final2026View
+          initialDeptCode={dept}
+          cluster2025vs2026={data.downloadReport?.cluster2025vs2026}
+        />
       ) : dashboardSection === 'qna' ? (
         <QnaView
           dept={dept}
