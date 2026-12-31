@@ -195,7 +195,7 @@ export function Final2026View(_props: Final2026ViewProps) {
   const topDepts = payload.byDepartment.filter((d) => d.paretoSkuCount > 0).slice(0, 10);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6 pb-4">
       {/* Row 1: 3 Clear Headline Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Card 1: Total Store 2026 vs 2025 */}
@@ -293,8 +293,30 @@ export function Final2026View(_props: Final2026ViewProps) {
             </div>
           </div>
 
-          {/* Clean Breakdown Table */}
-          <div className="overflow-x-auto custom-scrollbar -mx-1 px-1">
+          {/* Mobile Stacked Breakdown (Android & iPhone, zero horizontal scroll) */}
+          <div className="sm:hidden divide-y divide-[#0F2744]/10 border-t border-[#0F2744]/10">
+            {stats.breakdown.map((b) => (
+              <div key={b.label} className="py-3 space-y-1">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className={`text-xs font-extrabold ${b.textColor}`}>{b.label}</span>
+                  <span className="text-xs font-extrabold text-[#0F2744] tabular-nums">
+                    {formatPct(b.share26Pct)}
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 text-[11.5px] tabular-nums text-[#475569]">
+                  <span>
+                    <strong className="text-[#0F2744]">{b.count} SKU</strong> ({formatPct(b.pctOfPareto)})
+                  </span>
+                  <span>
+                    {formatShortRp(b.net25)} → <strong className="text-[#0F2744]">{formatShortRp(b.net26)}</strong>
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Tablet / Desktop Breakdown Table */}
+          <div className="hidden sm:block overflow-x-auto custom-scrollbar -mx-1 px-1">
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="border-b border-[#0F2744]/15 text-[#475569]">
@@ -379,8 +401,65 @@ export function Final2026View(_props: Final2026ViewProps) {
             </div>
           </div>
 
-          {/* Composition Rows */}
-          <div className="overflow-x-auto custom-scrollbar -mx-1 px-1">
+          {/* Mobile Stacked Composition (Android & iPhone, zero horizontal scroll) */}
+          <div className="sm:hidden divide-y divide-[#0F2744]/10 border-t border-[#0F2744]/10">
+            <div className="py-3 space-y-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-xs font-extrabold text-[#0F2744]">Eks Pareto 70% (2025)</span>
+                <span className="text-xs font-extrabold text-[#0F2744] tabular-nums">
+                  {formatPct(stats.pSoldShare26Pct)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 text-[11.5px] tabular-nums text-[#475569]">
+                <span>
+                  <strong className="text-[#0F2744]">{stats.pSoldCount.toLocaleString('id-ID')}</strong> dari {stats.pTotal.toLocaleString('id-ID')} SKU
+                </span>
+                <strong className="text-[#0F2744]">{formatShortRp(stats.pSoldNet26)}</strong>
+              </div>
+              <div className="text-[11px] text-[#64748B] tabular-nums">
+                {stats.pStillPareto26Count} SKU tetap di Pareto 2026
+              </div>
+            </div>
+
+            <div className="py-3 space-y-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-xs font-extrabold text-[#237A63]">Eks Non-Pareto 30% (2025)</span>
+                <span className="text-xs font-extrabold text-[#237A63] tabular-nums">
+                  {formatPct(stats.npSoldShare26Pct)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 text-[11.5px] tabular-nums text-[#475569]">
+                <span>
+                  <strong className="text-[#0F2744]">{stats.npSoldCount.toLocaleString('id-ID')}</strong> dari {stats.npTotal.toLocaleString('id-ID')} SKU
+                </span>
+                <strong className="text-[#0F2744]">{formatShortRp(stats.npSoldNet26)}</strong>
+              </div>
+              <div className="text-[11px] text-[#64748B] tabular-nums">
+                {stats.newStarsFromNp} SKU naik kelas ke Pareto 2026
+              </div>
+            </div>
+
+            <div className="py-3 space-y-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-xs font-extrabold text-[#B45309]">Produk Baru 2026</span>
+                <span className="text-xs font-extrabold text-[#B45309] tabular-nums">
+                  {formatPct(stats.new26Share26Pct)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 text-[11.5px] tabular-nums text-[#475569]">
+                <span>
+                  <strong className="text-[#0F2744]">{stats.new26Skus.toLocaleString('id-ID')}</strong> kode baru
+                </span>
+                <strong className="text-[#0F2744]">{formatShortRp(stats.new26Net)}</strong>
+              </div>
+              <div className="text-[11px] text-[#64748B] tabular-nums">
+                {stats.newStarsFromNew} SKU langsung masuk Pareto 2026
+              </div>
+            </div>
+          </div>
+
+          {/* Tablet / Desktop Composition Table */}
+          <div className="hidden sm:block overflow-x-auto custom-scrollbar -mx-1 px-1">
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="border-b border-[#0F2744]/15 text-[#475569]">
@@ -456,7 +535,7 @@ export function Final2026View(_props: Final2026ViewProps) {
             <strong className="text-[#0F2744]">{stats.all25SoldCount.toLocaleString('id-ID')}</strong> tetap laku +{' '}
             <strong className="text-[#0F2744]">{stats.new26Skus.toLocaleString('id-ID')}</strong> baru ={' '}
             <strong className="text-[#0F2744]">{payload.totalSkus2026.toLocaleString('id-ID')} SKU</strong> (2026).{' '}
-            <span className="text-[#DC2626] font-semibold">{stats.all25ZeroCount.toLocaleString('id-ID')} SKU lama Rp0.</span>
+            <span className="text-[#DC2626] font-semibold">{stats.all25ZeroCount.toLocaleString('id-ID')} SKU lama tidak terjual 2026.</span>
           </p>
         </section>
       </div>
@@ -469,8 +548,8 @@ export function Final2026View(_props: Final2026ViewProps) {
           </h3>
         </div>
 
-        {/* Mobile Card Layout (crisp side spacing, zero cramped columns on HP) */}
-        <div className="md:hidden divide-y divide-[#E2E8F0]">
+        {/* Mobile & Landscape Phone Card Layout (Android & iPhone, zero cramped columns) */}
+        <div className="lg:hidden divide-y divide-[#E2E8F0]">
           {topDepts.map((d, idx) => {
             const keptCount = Math.max(0, d.paretoSkuCount - d.zero2026Count);
             const keptPct = d.paretoSkuCount > 0 ? (keptCount / d.paretoSkuCount) * 100 : 0;
@@ -532,7 +611,7 @@ export function Final2026View(_props: Final2026ViewProps) {
         </div>
 
         {/* Desktop Table Layout (generous balanced spacing) */}
-        <div className="hidden md:block overflow-x-auto custom-scrollbar">
+        <div className="hidden lg:block overflow-x-auto custom-scrollbar">
           <table className="w-full text-[13px] border-collapse">
             <thead>
               <tr className="bg-[#1B4462] text-white text-left">
