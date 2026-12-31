@@ -265,14 +265,9 @@ export function Final2026View(_props: Final2026ViewProps) {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Left: Nasib 969 SKU Pareto 70% (2025) */}
         <section className="lg:col-span-6 rounded-[24px] backdrop-blur-xl bg-white/60 border border-white/75 shadow-xl liquid-glass-card p-5 sm:p-6 flex flex-col gap-4">
-          <div>
-            <h3 className="text-sm sm:text-base font-extrabold text-[#0F2744]">
-              Performa {stats.pTotal.toLocaleString('id-ID')} SKU Pareto 70% (2025) di 2026
-            </h3>
-            <p className="text-[11.5px] text-[#64748B] mt-0.5 tabular-nums">
-              Kelompok ini menyumbang 70,0% penjualan 2025 ({formatShortRp(payload.paretoNet2025)})
-            </p>
-          </div>
+          <h3 className="text-sm sm:text-base font-extrabold text-[#0F2744]">
+            Performa {stats.pTotal.toLocaleString('id-ID')} SKU Pareto 70% (2025) di 2026
+          </h3>
 
           {/* 100% Segmented SKU Bar */}
           <div className="space-y-1.5">
@@ -299,30 +294,30 @@ export function Final2026View(_props: Final2026ViewProps) {
           </div>
 
           {/* Clean Breakdown Table */}
-          <div className="overflow-x-auto custom-scrollbar">
+          <div className="overflow-x-auto custom-scrollbar -mx-1 px-1">
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="border-b border-[#0F2744]/15 text-[#475569]">
-                  <th className="py-2 pr-2 text-left font-bold">Status</th>
-                  <th className="py-2 px-2 text-right font-bold">SKU</th>
-                  <th className="py-2 px-2 text-right font-bold">2025 → 2026</th>
-                  <th className="py-2 pl-2 text-right font-bold">Porsi 26</th>
+                  <th className="py-2.5 pr-3 text-left font-bold whitespace-nowrap">Status</th>
+                  <th className="py-2.5 px-3 text-right font-bold whitespace-nowrap">SKU</th>
+                  <th className="py-2.5 px-3 text-right font-bold whitespace-nowrap">2025 → 2026</th>
+                  <th className="py-2.5 pl-3 text-right font-bold whitespace-nowrap">Porsi 26</th>
                 </tr>
               </thead>
               <tbody>
                 {stats.breakdown.map((b) => (
                   <tr key={b.label} className="border-b border-[#0F2744]/8 last:border-b-0">
-                    <td className={`py-2.5 pr-2 font-bold whitespace-nowrap ${b.textColor}`}>
+                    <td className={`py-2.5 pr-3 font-bold whitespace-nowrap ${b.textColor}`}>
                       {b.label}
                     </td>
-                    <td className="py-2.5 px-2 text-right tabular-nums whitespace-nowrap text-[#0F2744]">
+                    <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap text-[#0F2744]">
                       <strong>{b.count}</strong>{' '}
                       <span className="text-[11px] text-[#64748B]">({formatPct(b.pctOfPareto)})</span>
                     </td>
-                    <td className="py-2.5 px-2 text-right tabular-nums whitespace-nowrap text-[#475569]">
+                    <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap text-[#475569]">
                       {formatShortRp(b.net25)} → <strong className="text-[#0F2744]">{formatShortRp(b.net26)}</strong>
                     </td>
-                    <td className="py-2.5 pl-2 text-right tabular-nums font-bold text-[#0F2744] whitespace-nowrap">
+                    <td className="py-2.5 pl-3 text-right tabular-nums font-bold text-[#0F2744] whitespace-nowrap">
                       {formatPct(b.share26Pct)}
                     </td>
                   </tr>
@@ -339,14 +334,9 @@ export function Final2026View(_props: Final2026ViewProps) {
 
         {/* Right: Sumber Penjualan 2026 (100% = Rp37,22 M) */}
         <section className="lg:col-span-6 rounded-[24px] backdrop-blur-xl bg-white/60 border border-white/75 shadow-xl liquid-glass-card p-5 sm:p-6 flex flex-col gap-4">
-          <div>
-            <h3 className="text-sm sm:text-base font-extrabold text-[#0F2744]">
-              Asal Penjualan 2026 ({formatShortRp(payload.totalNet2026)} = 100%)
-            </h3>
-            <p className="text-[11.5px] text-[#64748B] mt-0.5 tabular-nums">
-              Komposisi {payload.totalSkus2026.toLocaleString('id-ID')} SKU unik yang terjual sepanjang 2026
-            </p>
-          </div>
+          <h3 className="text-sm sm:text-base font-extrabold text-[#0F2744]">
+            Asal Penjualan 2026 ({formatShortRp(payload.totalNet2026)} = 100%)
+          </h3>
 
           {/* 100% Stacked Revenue Bar */}
           <div className="space-y-1.5">
@@ -390,70 +380,70 @@ export function Final2026View(_props: Final2026ViewProps) {
           </div>
 
           {/* Composition Rows */}
-          <div className="overflow-x-auto custom-scrollbar">
+          <div className="overflow-x-auto custom-scrollbar -mx-1 px-1">
             <table className="w-full text-xs border-collapse">
               <thead>
                 <tr className="border-b border-[#0F2744]/15 text-[#475569]">
-                  <th className="py-2 pr-2 text-left font-bold">Sumber Produk</th>
-                  <th className="py-2 px-2 text-right font-bold">SKU Laku</th>
-                  <th className="py-2 px-2 text-right font-bold">Sales 2026</th>
-                  <th className="py-2 pl-2 text-right font-bold">Porsi</th>
+                  <th className="py-2.5 pr-3 text-left font-bold whitespace-nowrap">Sumber Produk</th>
+                  <th className="py-2.5 px-3 text-right font-bold whitespace-nowrap">SKU Laku</th>
+                  <th className="py-2.5 px-3 text-right font-bold whitespace-nowrap">Sales 2026</th>
+                  <th className="py-2.5 pl-3 text-right font-bold whitespace-nowrap">Porsi</th>
                 </tr>
               </thead>
               <tbody>
                 <tr className="border-b border-[#0F2744]/8">
-                  <td className="py-2.5 pr-2">
+                  <td className="py-2.5 pr-3">
                     <div className="font-bold text-[#0F2744]">Eks Pareto 70% (2025)</div>
                     <div className="text-[11px] text-[#64748B] tabular-nums">
                       {stats.pStillPareto26Count} SKU tetap di Pareto 2026
                     </div>
                   </td>
-                  <td className="py-2.5 px-2 text-right tabular-nums whitespace-nowrap text-[#0F2744]">
+                  <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap text-[#0F2744]">
                     <strong>{stats.pSoldCount.toLocaleString('id-ID')}</strong>
                     <div className="text-[10.5px] text-[#64748B]">dari {stats.pTotal.toLocaleString('id-ID')}</div>
                   </td>
-                  <td className="py-2.5 px-2 text-right tabular-nums font-bold text-[#0F2744] whitespace-nowrap">
+                  <td className="py-2.5 px-3 text-right tabular-nums font-bold text-[#0F2744] whitespace-nowrap">
                     {formatShortRp(stats.pSoldNet26)}
                   </td>
-                  <td className="py-2.5 pl-2 text-right tabular-nums font-extrabold text-[#0F2744] whitespace-nowrap">
+                  <td className="py-2.5 pl-3 text-right tabular-nums font-extrabold text-[#0F2744] whitespace-nowrap">
                     {formatPct(stats.pSoldShare26Pct)}
                   </td>
                 </tr>
 
                 <tr className="border-b border-[#0F2744]/8">
-                  <td className="py-2.5 pr-2">
+                  <td className="py-2.5 pr-3">
                     <div className="font-bold text-[#237A63]">Eks Non-Pareto 30% (2025)</div>
                     <div className="text-[11px] text-[#64748B] tabular-nums">
                       {stats.newStarsFromNp} SKU naik kelas ke Pareto 2026
                     </div>
                   </td>
-                  <td className="py-2.5 px-2 text-right tabular-nums whitespace-nowrap text-[#0F2744]">
+                  <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap text-[#0F2744]">
                     <strong>{stats.npSoldCount.toLocaleString('id-ID')}</strong>
                     <div className="text-[10.5px] text-[#64748B]">dari {stats.npTotal.toLocaleString('id-ID')}</div>
                   </td>
-                  <td className="py-2.5 px-2 text-right tabular-nums font-bold text-[#0F2744] whitespace-nowrap">
+                  <td className="py-2.5 px-3 text-right tabular-nums font-bold text-[#0F2744] whitespace-nowrap">
                     {formatShortRp(stats.npSoldNet26)}
                   </td>
-                  <td className="py-2.5 pl-2 text-right tabular-nums font-extrabold text-[#237A63] whitespace-nowrap">
+                  <td className="py-2.5 pl-3 text-right tabular-nums font-extrabold text-[#237A63] whitespace-nowrap">
                     {formatPct(stats.npSoldShare26Pct)}
                   </td>
                 </tr>
 
                 <tr>
-                  <td className="py-2.5 pr-2">
+                  <td className="py-2.5 pr-3">
                     <div className="font-bold text-[#B45309]">Produk Baru 2026</div>
                     <div className="text-[11px] text-[#64748B] tabular-nums">
                       {stats.newStarsFromNew} SKU langsung masuk Pareto 2026
                     </div>
                   </td>
-                  <td className="py-2.5 px-2 text-right tabular-nums whitespace-nowrap text-[#0F2744]">
+                  <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap text-[#0F2744]">
                     <strong>{stats.new26Skus.toLocaleString('id-ID')}</strong>
                     <div className="text-[10.5px] text-[#64748B]">kode baru</div>
                   </td>
-                  <td className="py-2.5 px-2 text-right tabular-nums font-bold text-[#0F2744] whitespace-nowrap">
+                  <td className="py-2.5 px-3 text-right tabular-nums font-bold text-[#0F2744] whitespace-nowrap">
                     {formatShortRp(stats.new26Net)}
                   </td>
-                  <td className="py-2.5 pl-2 text-right tabular-nums font-extrabold text-[#B45309] whitespace-nowrap">
+                  <td className="py-2.5 pl-3 text-right tabular-nums font-extrabold text-[#B45309] whitespace-nowrap">
                     {formatPct(stats.new26Share26Pct)}
                   </td>
                 </tr>
@@ -477,22 +467,82 @@ export function Final2026View(_props: Final2026ViewProps) {
           <h3 className="text-sm sm:text-base font-extrabold text-[#0F2744]">
             Top 10 Departemen · Retensi Pareto 70% (2025 vs 2026)
           </h3>
-          <p className="text-[11.5px] text-[#64748B] mt-0.5">
-            Sumber: Sheet <strong className="text-[#0F2744]">{payload.sourceSheet || 'FINAL 2026'}</strong> · Nilai Nett ex-PPN (sesuai sheet)
-          </p>
         </div>
 
-        <div className="overflow-x-auto custom-scrollbar">
-          <table className="w-full text-xs sm:text-[13px] border-collapse">
+        {/* Mobile Card Layout (crisp side spacing, zero cramped columns on HP) */}
+        <div className="md:hidden divide-y divide-[#E2E8F0]">
+          {topDepts.map((d, idx) => {
+            const keptCount = Math.max(0, d.paretoSkuCount - d.zero2026Count);
+            const keptPct = d.paretoSkuCount > 0 ? (keptCount / d.paretoSkuCount) * 100 : 0;
+            return (
+              <div
+                key={d.deptCode}
+                className={`px-4 py-3.5 space-y-2.5 ${
+                  idx % 2 === 1 ? 'bg-[#F8FAFC]/80' : 'bg-white/70'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="font-bold text-[13px] text-[#0F2744] leading-snug min-w-0">
+                    {d.deptCode} · {d.deptName}
+                  </div>
+                  <span
+                    className={`text-xs font-extrabold tabular-nums shrink-0 ${
+                      d.paretoGrowthPct >= 0 ? 'text-[#237A63]' : 'text-[#DC2626]'
+                    }`}
+                  >
+                    {formatPct(d.paretoGrowthPct, true)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3 text-[11px]">
+                  <div className="rounded-xl bg-[#0F2744]/[0.04] px-2.5 py-2">
+                    <div className="text-[#64748B] font-medium">SKU Pareto</div>
+                    <div className="text-[13px] font-extrabold text-[#0F2744] tabular-nums mt-0.5">
+                      {d.paretoSkuCount}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-[#237A63]/[0.07] px-2.5 py-2">
+                    <div className="text-[#237A63] font-medium">Tetap Laku</div>
+                    <div className="text-[13px] font-extrabold text-[#237A63] tabular-nums mt-0.5">
+                      {keptCount}{' '}
+                      <span className="text-[10px] font-semibold text-[#475569]">
+                        ({formatPct(keptPct)})
+                      </span>
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-[#DC2626]/[0.06] px-2.5 py-2">
+                    <div className="text-[#DC2626] font-medium leading-tight">Tidak Terjual 2026</div>
+                    <div className="text-[13px] font-extrabold text-[#DC2626] tabular-nums mt-0.5">
+                      {d.zero2026Count}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 text-[11.5px] tabular-nums pt-0.5">
+                  <span className="text-[#475569]">
+                    2025: <strong className="text-[#0F2744]">{formatShortRp(d.paretoNet2025)}</strong>
+                  </span>
+                  <span className="text-[#475569]">
+                    2026: <strong className="text-[#0F2744]">{formatShortRp(d.paretoNet2026)}</strong>
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Desktop Table Layout (generous balanced spacing) */}
+        <div className="hidden md:block overflow-x-auto custom-scrollbar">
+          <table className="w-full text-[13px] border-collapse">
             <thead>
               <tr className="bg-[#1B4462] text-white text-left">
-                <th className="px-4 py-2.5 font-bold whitespace-nowrap">Departemen</th>
-                <th className="px-3 py-2.5 font-bold text-right whitespace-nowrap">SKU Pareto</th>
-                <th className="px-3 py-2.5 font-bold text-right whitespace-nowrap">Tetap Laku</th>
-                <th className="px-3 py-2.5 font-bold text-right whitespace-nowrap">Rp0 di 26</th>
-                <th className="px-3 py-2.5 font-bold text-right whitespace-nowrap">Sales 2025</th>
-                <th className="px-3 py-2.5 font-bold text-right whitespace-nowrap">Sales 2026</th>
-                <th className="px-4 py-2.5 font-bold text-right whitespace-nowrap">Growth</th>
+                <th className="pl-6 pr-4 py-3 font-bold whitespace-nowrap">Departemen</th>
+                <th className="px-4 py-3 font-bold text-right whitespace-nowrap">SKU Pareto</th>
+                <th className="px-4 py-3 font-bold text-right whitespace-nowrap">Tetap Laku</th>
+                <th className="px-4 py-3 font-bold text-right whitespace-nowrap">Tidak Terjual 2026</th>
+                <th className="px-4 py-3 font-bold text-right whitespace-nowrap">Sales 2025</th>
+                <th className="px-4 py-3 font-bold text-right whitespace-nowrap">Sales 2026</th>
+                <th className="pl-4 pr-6 py-3 font-bold text-right whitespace-nowrap">Growth</th>
               </tr>
             </thead>
             <tbody>
@@ -506,27 +556,27 @@ export function Final2026View(_props: Final2026ViewProps) {
                       idx % 2 === 1 ? 'bg-[#F8FAFC]/85' : 'bg-white/75'
                     }`}
                   >
-                    <td className="px-4 py-2.5 font-bold text-[#0F2744] whitespace-nowrap">
+                    <td className="pl-6 pr-4 py-3 font-bold text-[#0F2744] whitespace-nowrap">
                       {d.deptCode} · {d.deptName}
                     </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums font-semibold text-[#0F2744]">
+                    <td className="px-4 py-3 text-right tabular-nums font-semibold text-[#0F2744]">
                       {d.paretoSkuCount}
                     </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">
+                    <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">
                       <strong className="text-[#237A63]">{keptCount}</strong>{' '}
-                      <span className="text-[11px] text-[#64748B]">({formatPct(keptPct)})</span>
+                      <span className="text-[11.5px] text-[#64748B]">({formatPct(keptPct)})</span>
                     </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums font-semibold text-[#DC2626]">
+                    <td className="px-4 py-3 text-right tabular-nums font-semibold text-[#DC2626]">
                       {d.zero2026Count}
                     </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-[#475569] whitespace-nowrap">
+                    <td className="px-4 py-3 text-right tabular-nums text-[#475569] whitespace-nowrap">
                       {formatShortRp(d.paretoNet2025)}
                     </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums font-bold text-[#0F2744] whitespace-nowrap">
+                    <td className="px-4 py-3 text-right tabular-nums font-bold text-[#0F2744] whitespace-nowrap">
                       {formatShortRp(d.paretoNet2026)}
                     </td>
                     <td
-                      className={`px-4 py-2.5 text-right tabular-nums font-extrabold whitespace-nowrap ${
+                      className={`pl-4 pr-6 py-3 text-right tabular-nums font-extrabold whitespace-nowrap ${
                         d.paretoGrowthPct >= 0 ? 'text-[#237A63]' : 'text-[#DC2626]'
                       }`}
                     >
