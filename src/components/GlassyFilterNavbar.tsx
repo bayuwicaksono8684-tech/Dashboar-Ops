@@ -419,172 +419,7 @@ export function GlassyFilterNavbar({
                 </span>
               </button>
 
-              {/* 2. 2025 vs 2026 (setelah Departemen) */}
-              <button
-                type="button"
-                onPointerEnter={(e) => handleItemPointerEnter('compare_2526', e.pointerType)}
-                onClick={handleCompare2526Click}
-                aria-pressed={activeSection === 'compare_2526'}
-                className={`relative px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-full inline-flex items-center gap-1.5 sm:gap-2 text-[12px] sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70 ${
-                  activeSection === 'compare_2526' || hoveredKey === 'compare_2526'
-                    ? 'text-stone-950'
-                    : 'text-stone-900/90 hover:text-stone-950'
-                }`}
-              >
-                {activeIndicatorKey === 'compare_2526' && (
-                  <motion.span
-                    layoutId="glassy-nav-pill-indicator"
-                    transition={
-                      prefersReducedMotion
-                        ? { duration: 0.01 }
-                        : { type: 'spring', stiffness: 430, damping: 32, mass: 0.72 }
-                    }
-                    aria-hidden="true"
-                    className="absolute inset-0 rounded-full bg-white/50 border border-white/65 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.92),0_4px_14px_rgba(28,20,12,0.1)]"
-                  />
-                )}
-                <ArrowLeftRight
-                  className={`relative z-10 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 transition-colors ${
-                    activeSection === 'compare_2526' ? 'text-[#1E4B6B]' : 'text-stone-800'
-                  }`}
-                  strokeWidth={2}
-                />
-                <span className="relative z-10">2025 vs 2026</span>
-              </button>
-
-              {/* 3. People */}
-              <button
-                type="button"
-                onPointerEnter={(e) => handleItemPointerEnter('people', e.pointerType)}
-                onClick={handlePeopleClick}
-                aria-pressed={activeSection === 'people'}
-                className={`relative px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-full inline-flex items-center gap-1.5 sm:gap-2 text-[12px] sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70 ${
-                  activeSection === 'people' || hoveredKey === 'people'
-                    ? 'text-stone-950'
-                    : 'text-stone-900/90 hover:text-stone-950'
-                }`}
-              >
-                {activeIndicatorKey === 'people' && (
-                  <motion.span
-                    layoutId="glassy-nav-pill-indicator"
-                    transition={
-                      prefersReducedMotion
-                        ? { duration: 0.01 }
-                        : { type: 'spring', stiffness: 430, damping: 32, mass: 0.72 }
-                    }
-                    aria-hidden="true"
-                    className="absolute inset-0 rounded-full bg-white/50 border border-white/65 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.92),0_4px_14px_rgba(28,20,12,0.1)]"
-                  />
-                )}
-                <Users
-                  className={`relative z-10 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 transition-colors ${
-                    activeSection === 'people' ? 'text-[#1E4B6B]' : 'text-stone-800'
-                  }`}
-                  strokeWidth={2}
-                />
-                <span className="relative z-10">People</span>
-              </button>
-
-              {/* 3. Pencapaian SMT (Breakdown Target Dept -> SMT) */}
-              <button
-                type="button"
-                onPointerEnter={(e) => handleItemPointerEnter('smt_dept', e.pointerType)}
-                onClick={handleSmtDeptClick}
-                aria-pressed={activeSection === 'smt_dept'}
-                className={`relative px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-full inline-flex items-center gap-1.5 sm:gap-2 text-[12px] sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70 ${
-                  activeSection === 'smt_dept' || hoveredKey === 'smt_dept'
-                    ? 'text-stone-950'
-                    : 'text-stone-900/90 hover:text-stone-950'
-                }`}
-              >
-                {activeIndicatorKey === 'smt_dept' && (
-                  <motion.span
-                    layoutId="glassy-nav-pill-indicator"
-                    transition={
-                      prefersReducedMotion
-                        ? { duration: 0.01 }
-                        : { type: 'spring', stiffness: 430, damping: 32, mass: 0.72 }
-                    }
-                    aria-hidden="true"
-                    className="absolute inset-0 rounded-full bg-white/50 border border-white/65 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.92),0_4px_14px_rgba(28,20,12,0.1)]"
-                  />
-                )}
-                <Target
-                  className={`relative z-10 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 transition-colors ${
-                    activeSection === 'smt_dept' ? 'text-[#1E4B6B]' : 'text-stone-800'
-                  }`}
-                  strokeWidth={2}
-                />
-                <span className="relative z-10">Pencapaian SMT</span>
-              </button>
-
-              {/* 4. Weekly (Data Mingguan 08A + Kamus SMT + Cluster Basket Size) */}
-              <button
-                type="button"
-                onPointerEnter={(e) => handleItemPointerEnter('weekly', e.pointerType)}
-                onClick={handleWeeklyClick}
-                aria-pressed={activeSection === 'weekly'}
-                className={`relative px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-full inline-flex items-center gap-1.5 sm:gap-2 text-[12px] sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70 ${
-                  activeSection === 'weekly' || hoveredKey === 'weekly'
-                    ? 'text-stone-950'
-                    : 'text-stone-900/90 hover:text-stone-950'
-                }`}
-              >
-                {activeIndicatorKey === 'weekly' && (
-                  <motion.span
-                    layoutId="glassy-nav-pill-indicator"
-                    transition={
-                      prefersReducedMotion
-                        ? { duration: 0.01 }
-                        : { type: 'spring', stiffness: 430, damping: 32, mass: 0.72 }
-                    }
-                    aria-hidden="true"
-                    className="absolute inset-0 rounded-full bg-white/50 border border-white/65 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.92),0_4px_14px_rgba(28,20,12,0.1)]"
-                  />
-                )}
-                <CalendarCheck
-                  className={`relative z-10 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 transition-colors ${
-                    activeSection === 'weekly' ? 'text-[#1E4B6B]' : 'text-stone-800'
-                  }`}
-                  strokeWidth={2}
-                />
-                <span className="relative z-10">Weekly</span>
-              </button>
-
-              {/* 5. Tren (Tren Desember 2025) */}
-              <button
-                type="button"
-                onPointerEnter={(e) => handleItemPointerEnter('tren', e.pointerType)}
-                onClick={handleTrenClick}
-                aria-pressed={activeSection === 'tren'}
-                className={`relative px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-full inline-flex items-center gap-1.5 sm:gap-2 text-[12px] sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70 ${
-                  activeSection === 'tren' || hoveredKey === 'tren'
-                    ? 'text-stone-950'
-                    : 'text-stone-900/90 hover:text-stone-950'
-                }`}
-              >
-                {activeIndicatorKey === 'tren' && (
-                  <motion.span
-                    layoutId="glassy-nav-pill-indicator"
-                    transition={
-                      prefersReducedMotion
-                        ? { duration: 0.01 }
-                        : { type: 'spring', stiffness: 430, damping: 32, mass: 0.72 }
-                    }
-                    aria-hidden="true"
-                    className="absolute inset-0 rounded-full bg-white/50 border border-white/65 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.92),0_4px_14px_rgba(28,20,12,0.1)]"
-                  />
-                )}
-                <TrendingUp
-                  className={`relative z-10 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 transition-colors ${
-                    activeSection === 'tren' ? 'text-[#1E4B6B]' : 'text-stone-800'
-                  }`}
-                  strokeWidth={2}
-                />
-                <span className="relative z-10">Tren</span>
-              </button>
-
-              {/* 5. Periode (ikon grid/kotak + ikon panah bawah chevron-down) */}
+              {/* 2. Periode (ikon grid/kotak + ikon panah bawah chevron-down) */}
               <button
                 type="button"
                 onPointerEnter={(e) => handleItemPointerEnter('periode', e.pointerType)}
@@ -635,7 +470,172 @@ export function GlassyFilterNavbar({
                 </motion.span>
               </button>
 
-              {/* 4. Download (setelah Periode) */}
+              {/* 3. 2025 vs 2026 */}
+              <button
+                type="button"
+                onPointerEnter={(e) => handleItemPointerEnter('compare_2526', e.pointerType)}
+                onClick={handleCompare2526Click}
+                aria-pressed={activeSection === 'compare_2526'}
+                className={`relative px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-full inline-flex items-center gap-1.5 sm:gap-2 text-[12px] sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70 ${
+                  activeSection === 'compare_2526' || hoveredKey === 'compare_2526'
+                    ? 'text-stone-950'
+                    : 'text-stone-900/90 hover:text-stone-950'
+                }`}
+              >
+                {activeIndicatorKey === 'compare_2526' && (
+                  <motion.span
+                    layoutId="glassy-nav-pill-indicator"
+                    transition={
+                      prefersReducedMotion
+                        ? { duration: 0.01 }
+                        : { type: 'spring', stiffness: 430, damping: 32, mass: 0.72 }
+                    }
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-white/50 border border-white/65 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.92),0_4px_14px_rgba(28,20,12,0.1)]"
+                  />
+                )}
+                <ArrowLeftRight
+                  className={`relative z-10 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 transition-colors ${
+                    activeSection === 'compare_2526' ? 'text-[#1E4B6B]' : 'text-stone-800'
+                  }`}
+                  strokeWidth={2}
+                />
+                <span className="relative z-10">2025 vs 2026</span>
+              </button>
+
+              {/* 4. People */}
+              <button
+                type="button"
+                onPointerEnter={(e) => handleItemPointerEnter('people', e.pointerType)}
+                onClick={handlePeopleClick}
+                aria-pressed={activeSection === 'people'}
+                className={`relative px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-full inline-flex items-center gap-1.5 sm:gap-2 text-[12px] sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70 ${
+                  activeSection === 'people' || hoveredKey === 'people'
+                    ? 'text-stone-950'
+                    : 'text-stone-900/90 hover:text-stone-950'
+                }`}
+              >
+                {activeIndicatorKey === 'people' && (
+                  <motion.span
+                    layoutId="glassy-nav-pill-indicator"
+                    transition={
+                      prefersReducedMotion
+                        ? { duration: 0.01 }
+                        : { type: 'spring', stiffness: 430, damping: 32, mass: 0.72 }
+                    }
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-white/50 border border-white/65 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.92),0_4px_14px_rgba(28,20,12,0.1)]"
+                  />
+                )}
+                <Users
+                  className={`relative z-10 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 transition-colors ${
+                    activeSection === 'people' ? 'text-[#1E4B6B]' : 'text-stone-800'
+                  }`}
+                  strokeWidth={2}
+                />
+                <span className="relative z-10">People</span>
+              </button>
+
+              {/* 5. Pencapaian SMT (Breakdown Target Dept -> SMT) */}
+              <button
+                type="button"
+                onPointerEnter={(e) => handleItemPointerEnter('smt_dept', e.pointerType)}
+                onClick={handleSmtDeptClick}
+                aria-pressed={activeSection === 'smt_dept'}
+                className={`relative px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-full inline-flex items-center gap-1.5 sm:gap-2 text-[12px] sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70 ${
+                  activeSection === 'smt_dept' || hoveredKey === 'smt_dept'
+                    ? 'text-stone-950'
+                    : 'text-stone-900/90 hover:text-stone-950'
+                }`}
+              >
+                {activeIndicatorKey === 'smt_dept' && (
+                  <motion.span
+                    layoutId="glassy-nav-pill-indicator"
+                    transition={
+                      prefersReducedMotion
+                        ? { duration: 0.01 }
+                        : { type: 'spring', stiffness: 430, damping: 32, mass: 0.72 }
+                    }
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-white/50 border border-white/65 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.92),0_4px_14px_rgba(28,20,12,0.1)]"
+                  />
+                )}
+                <Target
+                  className={`relative z-10 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 transition-colors ${
+                    activeSection === 'smt_dept' ? 'text-[#1E4B6B]' : 'text-stone-800'
+                  }`}
+                  strokeWidth={2}
+                />
+                <span className="relative z-10">Pencapaian SMT</span>
+              </button>
+
+              {/* 6. Weekly (Data Mingguan 08A + Kamus SMT + Cluster Basket Size) */}
+              <button
+                type="button"
+                onPointerEnter={(e) => handleItemPointerEnter('weekly', e.pointerType)}
+                onClick={handleWeeklyClick}
+                aria-pressed={activeSection === 'weekly'}
+                className={`relative px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-full inline-flex items-center gap-1.5 sm:gap-2 text-[12px] sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70 ${
+                  activeSection === 'weekly' || hoveredKey === 'weekly'
+                    ? 'text-stone-950'
+                    : 'text-stone-900/90 hover:text-stone-950'
+                }`}
+              >
+                {activeIndicatorKey === 'weekly' && (
+                  <motion.span
+                    layoutId="glassy-nav-pill-indicator"
+                    transition={
+                      prefersReducedMotion
+                        ? { duration: 0.01 }
+                        : { type: 'spring', stiffness: 430, damping: 32, mass: 0.72 }
+                    }
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-white/50 border border-white/65 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.92),0_4px_14px_rgba(28,20,12,0.1)]"
+                  />
+                )}
+                <CalendarCheck
+                  className={`relative z-10 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 transition-colors ${
+                    activeSection === 'weekly' ? 'text-[#1E4B6B]' : 'text-stone-800'
+                  }`}
+                  strokeWidth={2}
+                />
+                <span className="relative z-10">Weekly</span>
+              </button>
+
+              {/* 7. Tren (Tren Desember 2025) */}
+              <button
+                type="button"
+                onPointerEnter={(e) => handleItemPointerEnter('tren', e.pointerType)}
+                onClick={handleTrenClick}
+                aria-pressed={activeSection === 'tren'}
+                className={`relative px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-full inline-flex items-center gap-1.5 sm:gap-2 text-[12px] sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/70 ${
+                  activeSection === 'tren' || hoveredKey === 'tren'
+                    ? 'text-stone-950'
+                    : 'text-stone-900/90 hover:text-stone-950'
+                }`}
+              >
+                {activeIndicatorKey === 'tren' && (
+                  <motion.span
+                    layoutId="glassy-nav-pill-indicator"
+                    transition={
+                      prefersReducedMotion
+                        ? { duration: 0.01 }
+                        : { type: 'spring', stiffness: 430, damping: 32, mass: 0.72 }
+                    }
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-white/50 border border-white/65 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.92),0_4px_14px_rgba(28,20,12,0.1)]"
+                  />
+                )}
+                <TrendingUp
+                  className={`relative z-10 h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0 transition-colors ${
+                    activeSection === 'tren' ? 'text-[#1E4B6B]' : 'text-stone-800'
+                  }`}
+                  strokeWidth={2}
+                />
+                <span className="relative z-10">Tren</span>
+              </button>
+
+              {/* 8. Download */}
               <button
                 type="button"
                 onPointerEnter={(e) => handleItemPointerEnter('download', e.pointerType)}
@@ -668,7 +668,7 @@ export function GlassyFilterNavbar({
                 <span className="relative z-10">Download</span>
               </button>
 
-              {/* Final 2026 (Pareto 70/30: 2025 vs 2026) */}
+              {/* Pareto (Pareto 70/30: 2025 vs 2026) */}
               <button
                 type="button"
                 onPointerEnter={(e) => handleItemPointerEnter('final_2026', e.pointerType)}
@@ -698,7 +698,7 @@ export function GlassyFilterNavbar({
                   }`}
                   strokeWidth={2}
                 />
-                <span className="relative z-10">Final 2026</span>
+                <span className="relative z-10">Pareto</span>
               </button>
 
               {/* QNA (Tanya Data Dashboard) */}
