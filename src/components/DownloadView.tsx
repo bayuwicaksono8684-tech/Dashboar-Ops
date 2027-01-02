@@ -721,16 +721,19 @@ export function DownloadView({ report }: DownloadViewProps) {
                       `${v > 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')}%`;
                     const fmtSignArea = (v: number) =>
                       `${v > 0 ? '+' : ''}${v.toLocaleString('id-ID', { maximumFractionDigits: 1 })} m²`;
+                    const [range25Raw, range26Raw] = (c?.periodLabel || 'Jan–Nov 2025 vs Jan–Des 2026').split(' vs ');
+                    const range25Label = (range25Raw || 'Jan–Nov 2025').replace(/\s*2025\s*/i, '').trim() || 'Jan–Nov';
+                    const range26Label = (range26Raw || 'Jan–Des 2026').replace(/\s*2026\s*/i, '').trim() || 'Jan–Des';
                     return [
                       {
-                        label: 'Pencapaian Store 2025 (Jan–Nov)',
+                        label: `Pencapaian Store 2025 (${range25Label})`,
                         value: c ? formatPercentId(c.storeAch2025Pct) : '-',
                         note: c
                           ? `Sales ${formatRupiahCompact(c.storeSales2025)} / Target ${formatRupiahCompact(c.storeTarget2025)}`
                           : '-',
                       },
                       {
-                        label: 'Pencapaian Store 2026 (Jan–Nov)',
+                        label: `Pencapaian Store 2026 (${range26Label})`,
                         value: c ? formatPercentId(c.storeAch2026Pct) : '-',
                         note: c
                           ? `Sales ${formatRupiahCompact(c.storeSales2026)} / Target ${formatRupiahCompact(c.storeTarget2026)}`

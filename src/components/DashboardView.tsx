@@ -631,7 +631,7 @@ export function DashboardView({
                     const finItems = fin?.items || [];
                     const shouldScrollFin = finItems.length > 4;
                     const finScrollSec = Math.max(16, finItems.length * 2.2);
-                    const prevMonthColLabel = fin?.prevMonthLabel || 'Okt 26';
+                    const prevMonthColLabel = fin?.prevMonthLabel || 'Des 26';
 
                     return (
                       <>
@@ -786,7 +786,7 @@ export function DashboardView({
                     const rrRows = rr?.monthlyRows || [];
                     const shouldScrollRr = rrRows.length > 4;
                     const rrScrollSec = Math.max(18, rrRows.length * 2.0);
-                    const prevMonthColLabel = rr?.prevMonthLabel || 'Okt 26';
+                    const prevMonthColLabel = rr?.prevMonthLabel || 'Des 26';
 
                     return (
                       <>
@@ -1448,7 +1448,7 @@ export function DashboardView({
                 ? data.meta.periods.find((p) => p.value === periode)?.label
                 : undefined;
             const cardMonthLabel =
-              selectedPeriodOptionLabel || data.topProducts.monthLabel || 'Okt 26';
+              selectedPeriodOptionLabel || data.topProducts.monthLabel || 'Des 26';
             const activeMonthName =
               prodSearchState.monthLabel || cardMonthLabel;
 

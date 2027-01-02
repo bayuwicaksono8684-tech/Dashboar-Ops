@@ -11,10 +11,10 @@ export default function App() {
   const [activeView, setActiveView] = useState<AppView>('dashboard');
   const [inputTab, setInputTab] = useState<InputTab>('sale');
 
-  // Default saat aplikasi pertama kali dibuka: Store (ALL), Semua CMH, Nov 26 (month 11)
+  // Default saat aplikasi pertama kali dibuka: Store (ALL), Semua CMH, Des 26 (month 12)
   const [dept, setDept] = useState('ALL');
   const [cmh] = useState('Semua CMH');
-  const [periode, setPeriode] = useState('11');
+  const [periode, setPeriode] = useState('12');
   const [dashboardSection, setDashboardSection] = useState<
     'store' | 'compare_2526' | 'people' | 'smt_dept' | 'weekly' | 'tren' | 'download' | 'final_2026' | 'qna'
   >('store');

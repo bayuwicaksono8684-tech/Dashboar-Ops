@@ -3188,9 +3188,12 @@ export async function renderCluster2025vs2026SlideJpg(
   report: DownloadReportPayload
 ): Promise<string> {
   const c = report.cluster2025vs2026;
+  const [range25Raw, range26Raw] = (c?.periodLabel || 'Jan–Nov 2025 vs Jan–Des 2026').split(' vs ');
+  const range25Label = (range25Raw || 'Jan–Nov 2025').replace(/\s*2025\s*/i, '').trim() || 'Jan–Nov';
+  const range26Label = (range26Raw || 'Jan–Des 2026').replace(/\s*2026\s*/i, '').trim() || 'Jan–Des';
   const { canvas, ctx } = await createBaseSlideCanvas(
     'DEPARTEMEN 2025 VS 2026',
-    'Perbandingan Pencapaian Target 2025 vs 2026 (Jan–Nov) & Perubahan Luasan · Good ≥ 100% · Poor < 100%',
+    `Perbandingan Pencapaian Target 2025 (${range25Label}) vs 2026 (${range26Label}) & Perubahan Luasan · Good ≥ 100% · Poor < 100%`,
     { titleFontSize: 30 }
   );
 
@@ -3244,7 +3247,7 @@ export async function renderCluster2025vs2026SlideJpg(
   const kpiW = (1828 - kpiGap * 3) / 4;
 
   drawKpiCard(ctx, 46, kpiY, kpiW, kpiH, {
-    label: 'Pencapaian Store 2025 (Jan–Nov)',
+    label: `Pencapaian Store 2025 (${range25Label})`,
     value: fmtPct(c.storeAch2025Pct),
     sub: `Sales ${fmtRpShort(c.storeSales2025)} / Target ${fmtRpShort(c.storeTarget2025)} · ${c.storeAch2025Pct >= 100 ? 'GOOD' : 'POOR'}`,
     accent: c.storeAch2025Pct >= 100 ? EMERALD : CRIMSON,
@@ -3253,7 +3256,7 @@ export async function renderCluster2025vs2026SlideJpg(
   });
 
   drawKpiCard(ctx, 46 + (kpiW + kpiGap) * 1, kpiY, kpiW, kpiH, {
-    label: 'Pencapaian Store 2026 (Jan–Nov)',
+    label: `Pencapaian Store 2026 (${range26Label})`,
     value: fmtPct(c.storeAch2026Pct),
     sub: `Sales ${fmtRpShort(c.storeSales2026)} / Target ${fmtRpShort(c.storeTarget2026)} · ${c.storeAch2026Pct >= 100 ? 'GOOD' : 'POOR'}`,
     accent: c.storeAch2026Pct >= 100 ? EMERALD : ROYAL,

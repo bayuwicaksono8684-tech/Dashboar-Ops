@@ -96,7 +96,7 @@ export function Compare2025vs2026View({ data, onRefreshSync }: Compare2025vs2026
     if (Array.isArray(data.periods) && data.periods.length > 0) {
       return data.periods;
     }
-    const divisor = Math.max(1, data.monthsCount || 11);
+    const divisor = Math.max(1, data.monthsCount || 12);
     const stProd25 =
       data.storeSqm2025 > 0 ? Math.round(data.storeSales2025 / divisor / data.storeSqm2025) : 0;
     const stProd26 =
@@ -104,7 +104,7 @@ export function Compare2025vs2026View({ data, onRefreshSync }: Compare2025vs2026
     return [
       {
         key: 'YTD',
-        label: 'YTD (Jan–Nov)',
+        label: 'YTD (Jan–Des)',
         shortLabel: 'YTD',
         monthsDivisor: divisor,
         storeSales2025: data.storeSales2025,
@@ -207,8 +207,8 @@ export function Compare2025vs2026View({ data, onRefreshSync }: Compare2025vs2026
       11: 'Nov',
       12: 'Des',
     };
-    const mCount = Math.max(1, Math.min(12, data?.monthsCount || ytdSnapshot?.monthsDivisor || 11));
-    return mCount <= 1 ? 'Jan' : `Jan–${MONTHS_SHORT[mCount] || 'Nov'}`;
+    const mCount = Math.max(1, Math.min(12, data?.monthsCount || ytdSnapshot?.monthsDivisor || 12));
+    return mCount <= 1 ? 'Jan' : `Jan–${MONTHS_SHORT[mCount] || 'Des'}`;
   }, [data, ytdSnapshot]);
 
   if (!data || !data.hasData || !activeSnapshot) {

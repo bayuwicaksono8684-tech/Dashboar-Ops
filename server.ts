@@ -3140,6 +3140,13 @@ function parseMigrasiAndCluster2025vs2026(
   const ytdRangeShort =
     monthsCount <= 1 ? 'Jan' : `Jan–${MONTH_SHORT_NAMES[monthsCount] || `B${monthsCount}`}`;
 
+  const maxMonth2025 =
+    months2025Set.size > 0
+      ? Math.max(...Array.from(months2025Set))
+      : monthsCount;
+  const ytdRangeShort2025 =
+    maxMonth2025 <= 1 ? 'Jan' : `Jan–${MONTH_SHORT_NAMES[maxMonth2025] || `B${maxMonth2025}`}`;
+
   if (t25HeaderRowIdx >= 0) {
     const hRow = targetCsvRows[t25HeaderRowIdx] || [];
     const codeCol = hRow.findIndex((cell) => /^(DEPARTMENT|DEPT)$/i.test((cell || '').trim()));
@@ -3161,7 +3168,9 @@ function parseMigrasiAndCluster2025vs2026(
         const mc = monthColMap.get(m);
         if (mc !== undefined) {
           const mv = parseUsOrIdNumber(row[mc]);
-          sumJanNov += mv;
+          if (months2025Set.size === 0 || months2025Set.has(m)) {
+            sumJanNov += mv;
+          }
           let mMap = target2025ByMonthOldCode.get(m);
           if (!mMap) {
             mMap = new Map<string, number>();
@@ -3438,7 +3447,7 @@ function parseMigrasiAndCluster2025vs2026(
 
   const insights: string[] = hasData
     ? [
-        `Pergeseran Pencapaian Store: Pada ${ytdRangeShort} 2025 store mencapai ${fmtPct(storeAch2025Pct)} (${fmtRp(storeSales2025)} vs target ${fmtRp(storeTarget2025)}), sedangkan ${ytdRangeShort} 2026 berada di ${fmtPct(storeAch2026Pct)} (${fmtRp(storeSales2026)} vs target ${fmtRp(storeTarget2026)}) dengan konsep 2025 di Jan–Mar (${storeSqm2025.toLocaleString('id-ID')} m²) dan konsep 2026 mulai April (${storeSqm2026.toLocaleString('id-ID')} m², ${fmtPct(storeSqmChangePct)}).`,
+        `Pergeseran Pencapaian Store: Pada ${ytdRangeShort2025} 2025 store mencapai ${fmtPct(storeAch2025Pct)} (${fmtRp(storeSales2025)} vs target ${fmtRp(storeTarget2025)}), sedangkan ${ytdRangeShort} 2026 berada di ${fmtPct(storeAch2026Pct)} (${fmtRp(storeSales2026)} vs target ${fmtRp(storeTarget2026)}) dengan konsep 2025 di Jan–Mar (${storeSqm2025.toLocaleString('id-ID')} m²) dan konsep 2026 mulai April (${storeSqm2026.toLocaleString('id-ID')} m², ${fmtPct(storeSqmChangePct)}).`,
         `Cluster GOOD–POOR (${gpList.length} Dept): ${gpList.length > 0 ? `${gpList.map((d) => d.deptName).slice(0, 4).join(', ')}${gpList.length > 4 ? `, dan ${gpList.length - 4} dept lainnya` : ''} sebelumnya achieve di 2025 namun tertahan di 2026` : 'Nihil'}${sharpestDropGp.length > 0 ? `, penurunan terdalam di ${sharpestDropGp.map((d) => `${d.deptName} (${fmtPct(d.ach2025Pct)} → ${fmtPct(d.ach2026Pct)})`).join(' & ')}` : ''}.`,
         `Cluster POOR–POOR (${ppList.length} Dept) & Kandidat Terdekat 100%: Belum ada dept di GOOD–GOOD (${ggList.length}) maupun POOR–GOOD (${pgList.length}), namun ${closestTo100In2026.map((d) => `${d.deptName} (${fmtPct(d.ach2026Pct)})`).join(', ')} paling dekat menembus 100% di 2026.`,
         `Dampak Perubahan Luasan (Mulai April 2026): Sebanyak ${deptRows.filter((d) => d.sqmDiff < 0).length} dari ${deptRows.length} departemen mengalami pengurangan luasan (terbesar BQ Office Seating -86,5% & BA Sofa & Chair -67,1%), sementara hanya ${expandedAreaDepts.map((d) => `${d.deptName} (+${fmtPct(d.sqmChangePct)})`).join(' & ') || 'nihil'} yang bertambah luas.`,
@@ -3488,7 +3497,9 @@ function parseMigrasiAndCluster2025vs2026(
         sqm25 += info.sqm;
         for (const m of monthsList) {
           s25 += sales2025ByMonthOldCode.get(m)?.get(oc) || 0;
-          t25 += target2025ByMonthOldCode.get(m)?.get(oc) || 0;
+          if (key !== 'YTD' || months2025Set.size === 0 || months2025Set.has(m)) {
+            t25 += target2025ByMonthOldCode.get(m)?.get(oc) || 0;
+          }
         }
       }
 
@@ -3579,7 +3590,9 @@ function parseMigrasiAndCluster2025vs2026(
 
     for (const m of monthsList) {
       rawStS25 += storeSales2025ByMonth.get(m) || 0;
-      rawStT25 += storeTarget2025ByMonth.get(m) || 0;
+      if (key !== 'YTD' || months2025Set.size === 0 || months2025Set.has(m)) {
+        rawStT25 += storeTarget2025ByMonth.get(m) || 0;
+      }
       const mStoreSales26FromSheet25 = m <= 3 ? storeSales2026JanMarByMonth.get(m) : undefined;
       const mStoreSales26 =
         typeof mStoreSales26FromSheet25 === 'number' && mStoreSales26FromSheet25 > 0
@@ -3675,7 +3688,7 @@ function parseMigrasiAndCluster2025vs2026(
 
   return {
     hasData,
-    periodLabel: `${ytdRangeShort} 2025 vs ${ytdRangeShort} 2026`,
+    periodLabel: `${ytdRangeShort2025} 2025 vs ${ytdRangeShort} 2026`,
     monthsCount,
     storeSqm2025: Number(storeSqm2025.toFixed(2)),
     storeSqm2026: Number(storeSqm2026.toFixed(2)),
@@ -3723,7 +3736,7 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
           state.categories = cached.categories || [];
           state.deadstockItems = cached.deadstockItems || [];
           state.deadstockSummary = cached.deadstockSummary || [];
-          state.deadstockPeriodBanner = cached.deadstockPeriodBanner || 'DEADSTOCK OKTOBER';
+          state.deadstockPeriodBanner = cached.deadstockPeriodBanner || 'DEADSTOCK DESEMBER';
           state.financingRecords = cached.financingRecords || [];
           state.ruparupaRecords = cached.ruparupaRecords || [];
           state.trenDesember = cached.trenDesember || null;
@@ -4643,8 +4656,15 @@ async function loadSpreadsheetData(forceRefresh = false): Promise<void> {
       const parseFinal2026Net = (raw: string): number => {
         const s = String(raw || '').trim().replace(/Rp/gi, '').replace(/\s+/g, '');
         if (!s) return 0;
+        // Indonesian-locale Sheets stripped trailing ",000" on values < 1,000,000 (e.g. "999" -> 999000, "116" -> 116000)
+        if (/^\d{1,3}$/.test(s)) return Number(s) * 1000;
+        if (/^\d{1,3},\d{1,2}$/.test(s)) {
+          const [intPart, decPart] = s.split(',');
+          return Number(intPart + decPart.padEnd(3, '0'));
+        }
         if (/^\d{1,3}(,\d{3})+$/.test(s)) return Number(s.replace(/,/g, '')) || 0;
-        return Number(s.replace(/\./g, '').replace(/,/g, '.')) || 0;
+        if (/^\d{1,3}(\.\d{3})+$/.test(s)) return Number(s.replace(/\./g, '')) || 0;
+        return Number(s.replace(/,/g, '')) || 0;
       };
 
       const parseFinalQty = (raw: string): number => {
@@ -8844,7 +8864,7 @@ export function registerApiRoutes() {
     }
     const dept = String(req.query.dept || 'ALL').toUpperCase();
     const cmh = String(req.query.cmh || 'Semua CMH');
-    const periode = String(req.query.periode || '10');
+    const periode = String(req.query.periode || '12');
     const dsTypeRaw = String(req.query.dsType || 'DS3').toUpperCase();
     const dsType: 'DS3' | 'DS6' | 'DS12' =
       dsTypeRaw === 'DS6' ? 'DS6' : dsTypeRaw === 'DS12' ? 'DS12' : 'DS3';
