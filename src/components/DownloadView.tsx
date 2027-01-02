@@ -52,7 +52,8 @@ type DownloadTabKey =
   | 'tren_desember'
   | 'cluster_2025_2026'
   | 'weekly_smt'
-  | 'sisa_6_hari';
+  | 'sisa_6_hari'
+  | 'sim_smt_2627';
 
 interface TabMeta {
   key: DownloadTabKey;
@@ -134,10 +135,19 @@ const TAB_ITEMS: TabMeta[] = [
     subtitle: '4 Kolom JPG: Departemen, Target, MTD & Kekurangan/Hari (BE 130%)',
     icon: FileDown,
   },
+  {
+    key: 'sim_smt_2627',
+    indexLabel: '10',
+    title: 'SMT 2026 vs 2027',
+    subtitle: 'Grafik Pencapaian 16 SMT vs Target 2026 & Simulasi 2027',
+    icon: FileDown,
+  },
 ];
 
 const SISA_6_HARI_JPG_URL = '/assets/kekurangan-target-harian-des2026.jpg?v=4';
 const SISA_6_HARI_JPG_NAME = 'Kekurangan-Target-Harian-Des2026-4Kolom.jpg';
+const SIM_SMT_2627_JPG_URL = '/assets/pencapaian-smt-2026-vs-simulasi-2027.jpg?v=2';
+const SIM_SMT_2627_JPG_NAME = 'Pencapaian-SMT-2026-vs-Simulasi-2027.jpg';
 
 const EXPORT_SLIDES: ExportSlideMeta[] = [
   {
@@ -246,8 +256,11 @@ export function DownloadView({ report }: DownloadViewProps) {
   const [downloadingAll, setDownloadingAll] = useState(false);
 
   const [downloadingSisa6, setDownloadingSisa6] = useState(false);
+  const [downloadingSimSmt, setDownloadingSimSmt] = useState(false);
 
   const isSisa6HariTab = activeTab === 'sisa_6_hari';
+  const isSimSmtTab = activeTab === 'sim_smt_2627';
+  const isStaticJpgTab = isSisa6HariTab || isSimSmtTab;
 
   const activeSlideKey: DownloadSlideKey =
     activeTab === 'smt_by_dept'
@@ -264,7 +277,7 @@ export function DownloadView({ report }: DownloadViewProps) {
           ? weeklyMode === 'store'
             ? 'weekly_store'
             : 'weekly_smt'
-          : activeTab === 'sisa_6_hari'
+          : isStaticJpgTab
             ? 'weekly_store'
             : activeTab;
 
@@ -309,7 +322,7 @@ export function DownloadView({ report }: DownloadViewProps) {
   }, [report]);
 
   useEffect(() => {
-    if (isSisa6HariTab || previews[activeSlideKey]) return;
+    if (isStaticJpgTab || previews[activeSlideKey]) return;
     let cancelled = false;
     setRenderingKey(activeSlideKey);
     renderByKey(activeSlideKey)
@@ -326,7 +339,7 @@ export function DownloadView({ report }: DownloadViewProps) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeSlideKey, previews, isSisa6HariTab]);
+  }, [activeSlideKey, previews, isStaticJpgTab]);
 
   const activeSlideMeta =
     EXPORT_SLIDES.find((s) => s.key === activeSlideKey) || EXPORT_SLIDES[0];
@@ -349,9 +362,30 @@ export function DownloadView({ report }: DownloadViewProps) {
     }
   };
 
+  const handleDownloadSimSmtJpg = async () => {
+    if (downloadingSimSmt) return;
+    setDownloadingSimSmt(true);
+    try {
+      const res = await fetch(SIM_SMT_2627_JPG_URL, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      triggerJpgDownload(objUrl, SIM_SMT_2627_JPG_NAME);
+      window.setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+    } catch {
+      triggerJpgDownload(SIM_SMT_2627_JPG_URL, SIM_SMT_2627_JPG_NAME);
+    } finally {
+      setDownloadingSimSmt(false);
+    }
+  };
+
   const handleDownloadCurrent = async () => {
     if (isSisa6HariTab) {
       await handleDownloadSisa6HariJpg();
+      return;
+    }
+    if (isSimSmtTab) {
+      await handleDownloadSimSmtJpg();
       return;
     }
     const url = activePreviewUrl || (await renderByKey(activeSlideKey));
@@ -810,7 +844,7 @@ export function DownloadView({ report }: DownloadViewProps) {
               )}
               <span>Download JPG Sisa 6 Hari</span>
             </button>
-            {!isSisa6HariTab && (
+            {!isStaticJpgTab && (
               <button
                 type="button"
                 onClick={handleDownloadCurrent}
@@ -915,6 +949,35 @@ export function DownloadView({ report }: DownloadViewProps) {
               src={SISA_6_HARI_JPG_URL}
               alt="Kekurangan Target per Departemen Sisa 6 Hari Desember 2026"
               className="w-full max-w-[760px] h-auto rounded-xl shadow-md bg-white"
+            />
+          </div>
+        </section>
+      ) : isSimSmtTab ? (
+        <section className="relative overflow-hidden backdrop-blur-xl backdrop-saturate-150 bg-white/45 rounded-[24px] p-5 sm:p-6 border border-white/55 border-t-white/80 border-l-white/70 liquid-glass-card space-y-5">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-14 liquid-glass-sheen" />
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base sm:text-lg font-bold text-[#1D2B45]">
+              Pratinjau 10 · Grafik Pencapaian SMT 2026 vs Simulasi 2027
+            </h2>
+            <button
+              type="button"
+              onClick={handleDownloadSimSmtJpg}
+              disabled={downloadingSimSmt}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1E4B6B] hover:bg-[#163A54] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+            >
+              {downloadingSimSmt ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" strokeWidth={2.2} />
+              )}
+              <span>Download JPG (1600 × 960)</span>
+            </button>
+          </div>
+          <div className="relative z-10 w-full flex justify-center rounded-2xl overflow-hidden bg-slate-100/80 border border-stone-200/80 p-3 sm:p-5">
+            <img
+              src={SIM_SMT_2627_JPG_URL}
+              alt="Grafik Pencapaian SMT 2026 vs Simulasi Target 2027"
+              className="w-full max-w-[1160px] h-auto rounded-xl shadow-md bg-white"
             />
           </div>
         </section>
