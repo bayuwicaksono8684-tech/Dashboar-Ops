@@ -384,6 +384,18 @@ export function DashboardView({
     maximumFractionDigits: 2,
   });
 
+  const selectedPencapaianDeptName =
+    dept === 'ALL'
+      ? 'Store'
+      : data.meta.departments.find((d) => d.code === dept)?.name ||
+        data.deptSales.deptName ||
+        dept;
+  const selectedPencapaianPeriodLabel =
+    periode === 'YTD'
+      ? 'YTD'
+      : data.meta.periods.find((p) => p.value === periode)?.label ||
+        (MONTH_MMM_ID[Number(periode)] ? `${MONTH_MMM_ID[Number(periode)]} 26` : '');
+
   const prodMarqueeDurationSec = Math.max(36, data.productivity.rankedDepts.length * 3);
   const monthlyMarqueeDurationSec = Math.max(18, data.monthlyTable.rows.length * 1.8);
 
@@ -503,8 +515,13 @@ export function DashboardView({
                   {/* Pencapaian */}
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <h2 className="text-[15px] font-semibold text-[#1D293B] leading-snug">
-                        Pencapaian
+                      <h2 className="min-w-0 text-[14px] sm:text-[15px] font-semibold text-[#1D293B] leading-snug">
+                        Pencapaian {selectedPencapaianDeptName}
+                        {selectedPencapaianPeriodLabel && (
+                          <span className="text-[#475569] font-medium">
+                            {' '}· {selectedPencapaianPeriodLabel}
+                          </span>
+                        )}
                       </h2>
                       {isStoreSelected && (
                         <button
